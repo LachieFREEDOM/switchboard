@@ -1,5 +1,6 @@
 """17 Nov 2026 RED ALERT: completion contract, never-silent alert, preflight writable roots (job f9e704)."""
 import copy, json, os, shutil, sys, unittest
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sb import backends as B, core as C, completion as CP
 POLICY = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "policy.example.json")))
@@ -106,6 +107,11 @@ class TestWorkerContract(unittest.TestCase):
 
 
 class TestPreflight(unittest.TestCase):
+    def setUp(self):
+        # These tests name /workspace/ops. Pretend it exists so they do not depend on the host's filesystem.
+        real = os.path.isdir
+        p = mock.patch("os.path.isdir", lambda d: True if d == "/workspace/ops" else real(d)); p.start(); self.addCleanup(p.stop)
+
     def test_roots(self):
         pol = {"writable_roots": {"allowed_prefixes": ["/workspace/"], "deny": []}}
         r = CP.writable_roots("edit /workspace/ops/x.py and /workspace/switchboard/jobs/abc/work and /etc/passwd",

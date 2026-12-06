@@ -1,0 +1,5 @@
+# Optional, pinned. Only for the secret-store helpers (tools/bsm_get.py, tools/bsm_identifiers.py), i.e. per-job secrets and
+# the groq backend. Not needed for the quickstart, the smoke test or the unit tests.
+bitwarden_sdk==2.1.0
+python-dateutil==4.0.0
+tzdata==2026.6

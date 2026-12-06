@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# inline-bypass job records through the switchboard's own Store
+SB_HOME=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+export PYTHONPATH="$SB_HOME${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m sb.inline "$@"

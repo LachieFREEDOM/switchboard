@@ -1,0 +1,14 @@
+# Sourced by sb-restart / sb-ensure. A restart from a shell without BWS_ACCESS_TOKEN would leave the worker unable to fetch
+# Bitwarden Secrets Manager values. When BWS_ACCESS_TOKEN is unset, load BWS_ACCESS_TOKEN/BWS_ORG_ID from an optional env file.
+# The file is parsed as KEY=value data; it is never sourced or executed, and values are never printed.
+BWS_ENV_FILE=${BWS_ENV_FILE:-$HOME/.config/sb/bws.env}
+load_bws_env() {
+  { [ -n "$BWS_ACCESS_TOKEN" ] || [ ! -r "$BWS_ENV_FILE" ]; } && return 0
+  eval "$(python3 -I -c '
+import shlex, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    k, _, v = line.strip().partition("=")
+    if k in ("BWS_ACCESS_TOKEN", "BWS_ORG_ID") and v:
+        p = shlex.split(v)
+        if len(p) == 1 and p[0]: print(f"export {k}={shlex.quote(p[0])}")' "$BWS_ENV_FILE" 2>/dev/null)"
+}

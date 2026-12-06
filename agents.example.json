@@ -1,0 +1,132 @@
+{
+  "_doc": "Example agents file (copy to agents.json, which is git-ignored). One entry per agent or harness. Adding one = add an entry here (no code change). status: live | planned. bridge.kind: peer_webhook | relay_callback | none (planned ones describe what they need in bridge.needs). Secret ids are placeholders: only ids are stored, never values. Validated by tests; `sb registry --type agent` lists them.",
+  "agents": [
+    {
+      "name": "peer",
+      "type": "agent",
+      "status": "live",
+      "runs_on": "a peer agent reachable by signed webhook",
+      "cost_class": "subscription",
+      "strengths": "deep research on a separate subscription pool",
+      "when_to_use": "research that should not draw on the local CLIs' pools",
+      "kinds": [
+        "research"
+      ],
+      "auto": false,
+      "keywords": [],
+      "bridge": {
+        "kind": "peer_webhook",
+        "peer": "peer",
+        "task_type": "task",
+        "url_secret_id": "00000000-0000-0000-0000-000000000000",
+        "platform_auth_secret_id": "00000000-0000-0000-0000-000000000000",
+        "auth_proof_secret_id": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    {
+      "name": "relay",
+      "type": "agent",
+      "status": "live",
+      "runs_on": "a second host's agent runtime, reached by callback relay",
+      "cost_class": "subscription",
+      "strengths": "work that needs the second host's files and services",
+      "when_to_use": "job needs the second host (--studio) or its services",
+      "kinds": [
+        "coding",
+        "research",
+        "file",
+        "long_context"
+      ],
+      "auto": false,
+      "keywords": [
+        "studio host",
+        "launchd",
+        "relay"
+      ],
+      "bridge": {
+        "kind": "relay_callback",
+        "task_type": "question"
+      }
+    },
+    {
+      "name": "relay:research",
+      "type": "agent",
+      "status": "live",
+      "runs_on": "research specialist behind the relay",
+      "cost_class": "subscription",
+      "strengths": "evidence-led decision memos",
+      "when_to_use": "decision memos and evidence reviews that need the second host's tools",
+      "kinds": [
+        "research"
+      ],
+      "auto": false,
+      "keywords": [
+        "decision memo",
+        "evidence review"
+      ],
+      "bridge": {
+        "kind": "relay_callback",
+        "task_type": "question",
+        "target_agent": "research"
+      }
+    },
+    {
+      "name": "local-assistant",
+      "type": "agent",
+      "status": "planned",
+      "runs_on": "second host: a local Codex-backed assistant",
+      "cost_class": "subscription",
+      "strengths": "coding and file work with the second host's plugins and local files",
+      "when_to_use": "once a bridge exists",
+      "kinds": [
+        "coding",
+        "file"
+      ],
+      "auto": false,
+      "keywords": [],
+      "bridge": {
+        "kind": "none",
+        "needs": "relay with target_agent=local-assistant, or a second-host listener that runs `codex exec` and posts the result back"
+      }
+    },
+    {
+      "name": "opencode",
+      "type": "harness",
+      "status": "live",
+      "runs_on": "host: sb backend opencode",
+      "cost_class": "free",
+      "strengths": "open-source coding harness that can drive subscription-backed or free providers",
+      "when_to_use": "sb submit --backend opencode [--model provider/model]; default is a free model; no paid keys connected",
+      "kinds": [
+        "coding"
+      ],
+      "auto": false,
+      "keywords": [],
+      "bridge": {
+        "kind": "none",
+        "needs": "none: it is a CLI backend (sb/backends.py OpenCode), routed with --backend opencode"
+      }
+    },
+    {
+      "name": "groq",
+      "type": "harness",
+      "status": "live",
+      "runs_on": "host: sb backend groq (OpenAI-compatible API, https://api.groq.com/openai/v1)",
+      "cost_class": "free",
+      "strengths": "very fast single-shot chat completions and whisper audio transcription on the free tier",
+      "when_to_use": "sb submit --backend groq [--model X]; limiter in the adapter; no tools or file edits, text answer only",
+      "kinds": [
+        "research",
+        "coding",
+        "file",
+        "long_context"
+      ],
+      "auto": false,
+      "keywords": [],
+      "bridge": {
+        "kind": "none",
+        "needs": "none: it is an HTTP backend (sb/backends.py Groq), routed with --backend groq; key from the secret store at run time"
+      }
+    }
+  ]
+}

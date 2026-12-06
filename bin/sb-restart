@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Full restart: stop supervisor + worker, start fresh FROM THIS SHELL'S ENVIRONMENT (so new saved secrets such as
+# CURSOR_API_KEY or BWS_ACCESS_TOKEN are inherited). Running jobs are requeued by the new worker. Use after code changes.
+# Guard: if BWS_ACCESS_TOKEN is unset it is loaded from the optional env file (bin/sb-bws-env); if still unset the
+# restart is refused before anything is stopped, unless --force-no-bws (worker then cannot fetch BSM secrets).
+ROOT=${SB_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]:-$0}")")/.." && pwd)}
+. "$ROOT/bin/sb-bws-env"; load_bws_env
+if [ -z "$BWS_ACCESS_TOKEN" ] && [ "$1" != "--force-no-bws" ]; then
+  echo "sb-restart: REFUSED - BWS_ACCESS_TOKEN is unset in this shell and not loadable from $BWS_ENV_FILE." >&2
+  echo "  A worker started now could not fetch BSM secrets. Nothing was stopped." >&2
+  echo "  Fix: export BWS_ACCESS_TOKEN, or create $BWS_ENV_FILE. Override (not recommended): sb-restart --force-no-bws" >&2
+  exit 2
+fi
+SP=$(cat "$ROOT/state/supervisor.pid" 2>/dev/null)
+[ -n "$SP" ] && kill "$SP" 2>/dev/null
+pkill -f 'from sb.core import Worker' 2>/dev/null
+for i in $(seq 1 40); do flock -n "$ROOT/state/supervisor.lock" true && break; sleep 0.5; done
+"$ROOT/bin/sb-ensure" >/dev/null && echo "restarted (env: $(for v in BWS_ACCESS_TOKEN CURSOR_API_KEY; do [ -n "${!v}" ] && printf '%s=set ' $v || printf '%s=unset ' $v; done))"

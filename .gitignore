@@ -1,0 +1,15 @@
+# runtime state and local config (never commit)
+jobs/
+state/
+logs/
+reports/
+RESULT
+secrets*
+!secrets.env.example
+*.env
+!*.env.example
+policy.json
+agents.json
+*.bak*
+__pycache__/
+.pytest_cache/

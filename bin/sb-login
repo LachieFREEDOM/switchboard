@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# One-time subscription sign-in helper (never asks for a password; you approve in your own browser).
+#   sb-login cursor|claude|agy|codex|grok      -> starts the login in tmux, prints the URL (+ code)
+#   sb-login claude|agy --code <CODE>           -> pastes the code shown after you approve in the browser
+#   sb-login status                             -> shows sign-in state of every backend
+set -u
+SB_HOME=${SB_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}
+B=${1:-}; shift || true
+CODE=""; [ "${1:-}" = "--code" ] && CODE="${2:-}"
+E="env -u CURSOR_AGENT -u CURSOR_AGENT_SOCKET -u CURSOR_CONVERSATION_ID -u CURSOR_REQUEST_ID -u __CURSOR_SANDBOX_ENV_RESTORE -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u XAI_API_KEY NO_OPEN_BROWSER=1 GEMINI_FORCE_FILE_STORAGE=true BROWSER=echo PATH=$HOME/.local/bin:$HOME/.grok/bin:$PATH"
+S="sb-login-$B"
+case "$B" in
+  cursor) CMD="cursor-agent login";;
+  claude) CMD="claude auth login --claudeai";;
+  agy)    CMD="agy";;
+  codex)  CMD="codex login --device-auth";;
+  grok)   CMD="grok login --device-auth";;
+  status) rm -f "$SB_HOME/state/auth.json"; SB_NO_ENSURE=1 "$SB_HOME/bin/sb" route --kind coding; SB_NO_ENSURE=1 "$SB_HOME/bin/sb" route --kind long_context | grep agy; exit 0;;
+  *) sed -n '2,6p' "$0"; exit 2;;
+esac
+if [ -n "$CODE" ]; then
+  tmux has-session -t "$S" 2>/dev/null || { echo "no login session running; run: sb-login $B"; exit 1; }
+  tmux send-keys -t "$S" -l "$CODE"; tmux send-keys -t "$S" Enter; sleep 8
+  tmux capture-pane -p -J -t "$S" | grep -v '^\s*$' | tail -6
+  rm -f "$SB_HOME/state/auth.json"; exit 0
+fi
+tmux kill-session -t "$S" 2>/dev/null
+tmux new-session -d -s "$S" -x 400 -y 60 "$E $CMD; echo '[login process exited]'; sleep 600"
+sleep 8
+[ "$B" = agy ] && { tmux send-keys -t "$S" Enter; sleep 6; }   # choose "1. Google OAuth"
+tmux capture-pane -p -J -t "$S" | grep -v '^\s*$' | grep -Ev '^\s*[▄▀ ]+$' | tail -12
+echo
+case "$B" in
+  claude|agy) echo "Open the URL, approve, then run:  sb-login $B --code <the code the page shows>";;
+  *) echo "Open the URL and approve; the CLI finishes by itself (session tmux: $S).";;
+esac
+echo "Check afterwards: sb-login status"

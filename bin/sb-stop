@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+ROOT=${SB_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]:-$0}")")/.." && pwd)}
+touch "$ROOT/state/STOP"; pid=$(cat "$ROOT/state/supervisor.pid" 2>/dev/null); [ -n "$pid" ] && kill "$pid" 2>/dev/null; rm -f "$ROOT/state/STOP"; echo stopped

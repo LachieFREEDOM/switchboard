@@ -1,0 +1,288 @@
+{
+  "_comment": "Switchboard routing policy (example). Default is subscriptions only: metered API backends are rejected (see forbidden_backends). One explicit, never-auto-routed exception: groq (free tier only; opt-in with --backend groq). Copy to policy.json and edit; policy.json is git-ignored and hot-reloaded.",
+  "secrets": {
+    "_doc": "Names a job may request with `sb submit --secrets NAME`. Values come from Bitwarden Secrets Manager at run time and are never stored in job records.",
+    "injectable": [
+      "example-api-token",
+      "GROQ_API_KEY"
+    ]
+  },
+  "scorecard_routing": false,
+  "_scorecard_routing": "true = order eligible backends by the learned scorecard (sb/scorecard.py). Default off; check tools/replay_routes.py first.",
+  "routes": {
+    "coding": [
+      "cursor_cloud",
+      "codex",
+      "claude",
+      "grok",
+      "cursor_cli",
+      "agy",
+      "opencode"
+    ],
+    "research": [
+      "codex",
+      "claude",
+      "grok",
+      "agy"
+    ],
+    "long_context": [
+      "agy",
+      "claude",
+      "codex",
+      "grok"
+    ],
+    "file": [
+      "script",
+      "codex",
+      "claude",
+      "grok",
+      "opencode"
+    ],
+    "security": [
+      "codex"
+    ]
+  },
+  "timeouts_minutes": {
+    "_doc": "Per-attempt deadline when a job has no timeout_min: coding 60, research 30, any kind not listed uses _default.",
+    "_default": 30,
+    "coding": 60,
+    "research": 30,
+    "long_context": 60,
+    "file": 20,
+    "security": 45
+  },
+  "stall_watchdog": {
+    "_doc": "L-0050: no new stdout/stderr bytes for `minutes` -> kill the attempt's process tree, detail 'stalled: no output Nm', fall through to the next backend (STALLED alert if none succeeds). skip_backends print nothing until done. minutes 0 disables.",
+    "minutes": 6,
+    "skip_backends": [
+      "claude",
+      "cursor_cli",
+      "agy",
+      "script",
+      "studio_claude",
+      "cursor_cloud",
+      "groq"
+    ],
+    "cover_backends": [
+      "claude"
+    ],
+    "_doc_speedup": "cover_backends are watched even if listed in skip_backends (claude runs stream-json when covered). Rollback: minutes 15, cover_backends []."
+  },
+  "max_turns": 40,
+  "concurrency": 4,
+  "backend_concurrency": {
+    "_doc_speedup": "codex, claude and grok run up to 2 jobs each; every other backend stays 1. Rollback: set these three back to 1.",
+    "cursor_cloud": 1,
+    "codex": 2,
+    "claude": 2,
+    "grok": 2,
+    "cursor_cli": 1,
+    "agy": 1,
+    "script": 2,
+    "opencode": 1,
+    "groq": 1,
+    "studio_claude": 1,
+    "studio_codex": 1
+  },
+  "job_footer": {
+    "_doc": "Appended to every wrapped prompt. long_process_guard stops jobs blocking on foreground servers or long sleep polls; batching asks for independent reads/searches in one tool call. Rollback: set either to false.",
+    "long_process_guard": true,
+    "batching": true,
+    "claude_bash_timeout_ms": 120000
+  },
+  "hindsight_retain": {
+    "_doc": "Optional pilot: submit RESULT.md summaries for routine Codex jobs to a memory service (Hindsight). Needs an unmetered endpoint in unmetered_api, otherwise it only logs a skip. Rollback: pilot_enabled false.",
+    "pilot_enabled": true,
+    "bank": "switchboard",
+    "unmetered_api": null,
+    "timeout_s": 8,
+    "max_summary_chars": 1500
+  },
+  "slot_wait": {
+    "_doc": "Take the first eligible free slot after the first-choice grace period. Rollback: enabled false.",
+    "enabled": true,
+    "first_choice_max_s": 60,
+    "after_failure_max_s": 0
+  },
+  "queue_priority": {
+    "_doc": "Queued jobs start by priority (sb submit --priority high|normal|low; high_submitters default to high), then oldest first; a higher-priority waiter gets a freed backend first. Rollback: enabled false.",
+    "enabled": true,
+    "high_submitters": [
+      "operator",
+      "coordinator-interactive"
+    ]
+  },
+  "morning_stagger": {
+    "_doc": "Spreads routine submissions made 07:00-08:59 (timezone SB_TZ, default UTC) over up to max_delay_s so a scheduled burst does not hit one backend at once. Off in the example.",
+    "enabled": false,
+    "max_delay_s": 1200,
+    "skip_label_prefixes": [
+      "pong-"
+    ]
+  },
+  "daily_job_caps": {
+    "cursor_cloud": 6,
+    "codex": 40,
+    "claude": 40,
+    "grok": 40,
+    "cursor_cli": 20,
+    "agy": 30,
+    "script": 1000,
+    "opencode": 40,
+    "groq": 1000
+  },
+  "default_cooldown_minutes": {
+    "cursor_cloud": 1440,
+    "codex": 300,
+    "claude": 300,
+    "grok": 120,
+    "cursor_cli": 1440,
+    "agy": 300,
+    "script": 0,
+    "opencode": 120,
+    "groq": 60
+  },
+  "auth_cooldown_minutes": 360,
+  "cursor_cloud": {
+    "enabled": true,
+    "model": {
+      "id": "composer-2"
+    },
+    "max_minutes": 45,
+    "max_total_tokens": 25000000,
+    "poll_seconds": 30,
+    "auto_create_pr": false,
+    "mode": "via_coordinator",
+    "_comment": "No API key on the host. The worker hands repo coding jobs to the coordinating agent (awaiting_dispatch, dispatch.kind=cursor_cloud); that agent launches them with its built-in cloud-agent tool on a subscription plan (on-demand billing off)."
+  },
+  "models": {
+    "codex": null,
+    "codex_security": "gpt-daybreak-blue-latest",
+    "claude": null,
+    "grok": null,
+    "cursor_cli": "auto",
+    "agy": null,
+    "opencode": null,
+    "groq": null,
+    "_cursor_cli": "null inherits the cli-config default. auto = the included pool."
+  },
+  "reasoning_effort": {
+    "codex": "medium",
+    "grok": "medium",
+    "agy": "medium"
+  },
+  "forbidden_backends": [
+    "openrouter",
+    "grokbot",
+    "grok_bot",
+    "anthropic_api",
+    "openai_api",
+    "xai_api",
+    "gemini_api"
+  ],
+  "forbidden_effort_values": [
+    "xhigh",
+    "extra-high",
+    "extra_high",
+    "max",
+    "maximum"
+  ],
+  "agents": {
+    "send_enabled": false,
+    "capacity_cooldown_minutes": 60,
+    "relay": {
+      "callback_secret_id": "00000000-0000-0000-0000-000000000000",
+      "_comment": "Secret-store id of the callback token (id only, never the value)"
+    },
+    "deadline_minutes": {
+      "research": 90,
+      "coding": 90,
+      "file": 45,
+      "long_context": 120,
+      "_doc": "agent job deadline: auto-chase once, then fail + alert after max(15min, deadline/2)."
+    }
+  },
+  "free_models": {
+    "_comment": "$0 models: opencode = --backend opencode --model X (OpenCode Zen free tier, no key); groq = --backend groq --model X (free tier, key from the secret store). Not in auto-routes. Refresh the list: sb free-models.",
+    "opencode": [
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode/glm-5.3-flash-free",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/nemotron-3.5-super-vl-free",
+      "opencode/mimo-v2.6-flash-free",
+      "opencode/big-pickle"
+    ],
+    "private_ok": [
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode/glm-5.3-flash-free"
+    ],
+    "_private_ok": "zero-retention or no-training providers per the OpenCode Zen docs; others may log or train on prompts - never send private data to them",
+    "groq": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "whisper-large-v3"
+    ]
+  },
+  "groq": {
+    "base_url": "https://api.groq.com/openai/v1",
+    "bsm_secret_id": "00000000-0000-0000-0000-000000000000",
+    "bsm_secret_key": "GROQ_API_KEY",
+    "default_model": "openai/gpt-oss-120b",
+    "rate_limit": {
+      "per_minute": 30,
+      "per_day": 1000
+    },
+    "_comment": "Groq free tier (no spend). Key fetched from the secret store at run time by id (never stored). Explicit only: sb submit --backend groq [--model X]."
+  },
+  "studio_runners": {
+    "studio_claude": {
+      "enabled": false,
+      "login_verified": false,
+      "disabled_reason": "example config: set SB_STUDIO_HOST/SB_STUDIO_USER, verify SSH trust and a live subscription login first"
+    },
+    "studio_codex": {
+      "enabled": false,
+      "login_verified": false,
+      "disabled_reason": "example config: set SB_STUDIO_HOST/SB_STUDIO_USER, verify SSH trust and a live subscription login first"
+    }
+  },
+  "capacity_pools": {
+    "daily_job_budgets": {
+      "x": 40,
+      "chatgpt": 40,
+      "claude": 40,
+      "relay": 40
+    },
+    "snapshot_max_age_seconds": 86400,
+    "usage_snapshot_path": ""
+  },
+  "reliability": {
+    "_doc": "completion_contract: SB-STATUS line appended to every prompt and parsed (COMPLETE->done, PARTIAL/BLOCKED->blocked, FAILED->failed, missing->unverified). never_silent: any non-done terminal status -> state/alerts.jsonl + notify_cmd ({id} is the job id). preflight_writes: submit detects paths outside the job dir -> meta.writable_roots -> codex/claude --add-dir; sandboxed_backends without add-dir are skipped.",
+    "completion_contract": true,
+    "status_every_path": true,
+    "artifact_check": true,
+    "salvage_stalls": true,
+    "pinned_fallback": false,
+    "max_turns_fallback": true,
+    "done_wake": true,
+    "track_pickup": true,
+    "never_silent": true,
+    "preflight_writes": true,
+    "sandboxed_backends": [
+      "cursor_cli",
+      "agy"
+    ],
+    "notify_cmd": []
+  },
+  "writable_roots": {
+    "allowed_prefixes": [
+      "/workspace/"
+    ],
+    "deny": [
+      "/workspace/switchboard/secrets.env",
+      "/workspace/switchboard/state"
+    ],
+    "_doc": "Where jobs may write outside their own dir. Adjust to your layout (and SB_WORKSPACE)."
+  }
+}

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Idempotent: start the supervisor if it is not already running. Safe to call from .bashrc / every sb call.
+# Secret refresh: The calling shell may carry saved secrets (BWS_ACCESS_TOKEN, CURSOR_API_KEY) as env vars. If this caller
+# has one that the running supervisor lacks (checked by NAME only, never value), restart so the worker inherits it.
+ROOT=${SB_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]:-$0}")")/.." && pwd)}
+PASS_VARS="BWS_ACCESS_TOKEN CURSOR_API_KEY"
+. "$ROOT/bin/sb-bws-env"; load_bws_env  # unset BWS_ACCESS_TOKEN -> optional env file
+mkdir -p "$ROOT/state" "$ROOT/logs"
+exec 9>"$ROOT/state/supervisor.lock"
+if flock -n 9; then
+  flock -u 9; exec 9>&-
+  [ -n "$BWS_ACCESS_TOKEN" ] || echo "sb-ensure: WARNING - starting supervisor WITHOUT BWS_ACCESS_TOKEN ($BWS_ENV_FILE unreadable); BSM secrets will fail" >&2
+  setsid nohup "$ROOT/bin/sb-supervise" >/dev/null 2>&1 < /dev/null &
+  echo started
+else
+  exec 9>&-
+  SP=$(cat "$ROOT/state/supervisor.pid" 2>/dev/null)
+  if [ -n "$SP" ] && [ -r "/proc/$SP/environ" ]; then
+    have=$(tr '\0' '\n' < "/proc/$SP/environ" | cut -d= -f1)
+    for v in $PASS_VARS; do
+      if [ -n "${!v}" ] && ! grep -qx "$v" <<<"$have"; then
+        echo "supervisor lacks $v; restarting to pick it up" >&2
+        exec "$ROOT/bin/sb-restart"
+      fi
+    done
+  fi
+  echo running
+fi

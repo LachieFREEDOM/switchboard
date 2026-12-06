@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+SB_HOME=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+export PYTHONPATH="$SB_HOME"
+exec python3 -c 'from sb.core import Worker; Worker().loop()'

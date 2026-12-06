@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Supervisor + watchdog: keeps exactly one worker alive; restarts it if it exits or its heartbeat goes stale.
+# Single instance via flock on state/supervisor.lock.
+# Readiness gate : the worker is Ready only after SB_READY_N (default 3) consecutive clean heartbeat
+# and queue checks; state goes to state/supervisor_status.json (sb.readiness). SB_ROOT/SB_CHECK_S/SB_SIDECAR_ENSURE: tests.
+ROOT=${SB_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}; LOG=$ROOT/logs/supervisor.log; HB=$ROOT/state/worker.heartbeat
+STATUS=$ROOT/state/supervisor_status.json; READY_N=${SB_READY_N:-3}; CHECK_S=${SB_CHECK_S:-15}
+SIDECAR_ENSURE=${SB_SIDECAR_ENSURE:-}   # optional: a command that keeps a companion daemon alive
+exec 9>"$ROOT/state/supervisor.lock"
+flock -n 9 || exit 0
+echo $$ > "$ROOT/state/supervisor.pid"
+log(){ echo "$(date '+%F %T %Z') $*" >> "$LOG"; }
+ready(){ (cd "$ROOT" && SB_ROOT="$ROOT" PYTHONPATH="$ROOT" /usr/bin/python3 -m sb.readiness "$@" 9>&- 2>>"$LOG"); }
+trap 'log "supervisor stopping"; [ -n "$WPID" ] && kill -- -"$WPID" 2>/dev/null; exit 0' TERM INT
+log "supervisor start pid $$"
+# Optional sidecar (a companion scheduler, say) rides along when SB_SIDECAR_ENSURE is set.
+ensure_sidecar(){ [ -n "$SIDECAR_ENSURE" ] && { "$SIDECAR_ENSURE" 9>&- 2>&1 | grep -q started && log "sidecar was down; restarted"; }; return 0; }
+ensure_sidecar
+while true; do
+  [ -f "$ROOT/state/STOP" ] && { log "STOP file present; idle"; sleep 10 9>&-; continue; }
+  setsid "$ROOT/bin/sb-worker" 9>&- >> "$ROOT/logs/worker.log" 2>&1 &
+  WPID=$!; log "worker start pid $WPID"; ready reset "$STATUS" "$WPID" "$READY_N" >/dev/null; RSTATE=starting; sleep 5 9>&-
+  while kill -0 "$WPID" 2>/dev/null; do
+    sleep "$CHECK_S" 9>&- & wait $!
+    ensure_sidecar
+    # sb.heartbeat retries an empty/partial read (then uses the file mtime); exit 1 = really stale, anything else = keep.
+    age=$(cd "$ROOT" && PYTHONPATH="$ROOT" /usr/bin/python3 -m sb.heartbeat check "$HB" 120 9>&- 2>>"$LOG"); rc=$?
+    new=$(ready step "$STATUS" "$WPID" "$rc" "$READY_N")
+    [ -n "$new" ] && [ "$new" != "$RSTATE" ] && { log "worker pid $WPID readiness $RSTATE -> $new"; RSTATE=$new; }
+    if [ "$rc" -eq 1 ]; then
+      log "heartbeat stale (${age}s); stack dump to worker.log, then killing worker"
+      kill -USR1 "$WPID" 2>/dev/null; sleep 2 9>&-
+      kill -- -"$WPID" 2>/dev/null; sleep 3 9>&-; kill -9 -- -"$WPID" 2>/dev/null
+    elif [ "$rc" -ne 0 ]; then log "heartbeat check error rc=$rc (not killing)"; fi
+    [ -f "$ROOT/state/STOP" ] && { log "STOP requested"; kill -- -"$WPID" 2>/dev/null; }
+  done
+  wait "$WPID" 2>/dev/null; log "worker exited rc=$?; restarting in 5s"; sleep 5 9>&-
+done

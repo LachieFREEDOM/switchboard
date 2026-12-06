@@ -1,0 +1,738 @@
+{
+ "version": 1,
+ "generated": "example",
+ "entries": [
+  {
+   "name": "cursor_cloud",
+   "type": "cli",
+   "runs_on": "Cursor cloud VM, launched via the coordinating agent (built-in cloud-agent tool; no key on the host)",
+   "cost_class": "subscription",
+   "strengths": "repo coding on a GitHub remote, PR-ready branches",
+   "when_to_use": "coding job with --repo; returned as awaiting_dispatch kind cursor_cloud for the coordinating agent to launch; composer-2 normal effort, 45 min / 25M tokens",
+   "available": true,
+   "backend": "cursor_cloud",
+   "kinds": [
+    "coding"
+   ],
+   "via": "Coordinator"
+  },
+  {
+   "name": "codex",
+   "type": "cli",
+   "runs_on": "host",
+   "cost_class": "subscription",
+   "strengths": "solid coding + research generalist, sandboxed workspace-write, live web search; Daybreak Blue cyber model in a read-only sandbox",
+   "when_to_use": "default first CLI for coding/research; --kind security for defensive security analysis",
+   "available": true,
+   "backend": "codex",
+   "kinds": [
+    "coding",
+    "research",
+    "long_context",
+    "file",
+    "security"
+   ]
+  },
+  {
+   "name": "claude",
+   "type": "cli",
+   "runs_on": "host",
+   "cost_class": "subscription",
+   "strengths": "best for documents (docx/xlsx/pptx/pdf), careful reasoning, review, plugins + Google MCPs",
+   "when_to_use": "office documents, reviews, writing, design/marketing/ops playbooks",
+   "available": true,
+   "backend": "claude",
+   "kinds": [
+    "coding",
+    "research",
+    "long_context",
+    "file"
+   ]
+  },
+  {
+   "name": "grok",
+   "type": "cli",
+   "runs_on": "host",
+   "cost_class": "subscription",
+   "strengths": "fast, live web search, current events",
+   "when_to_use": "current events, quick coding, web-heavy lookups",
+   "available": true,
+   "backend": "grok",
+   "kinds": [
+    "coding",
+    "research",
+    "long_context"
+   ],
+   "keywords": [
+    "latest",
+    "breaking",
+    "today",
+    "this week",
+    "current events",
+    "news",
+    "trending"
+   ]
+  },
+  {
+   "name": "cursor_cli",
+   "type": "cli",
+   "runs_on": "host",
+   "cost_class": "subscription",
+   "strengths": "Cursor agent locally, built-in review/security-review skills",
+   "when_to_use": "local coding fallback; code review",
+   "available": true,
+   "backend": "cursor_cli",
+   "kinds": [
+    "coding"
+   ]
+  },
+  {
+   "name": "agy",
+   "type": "cli",
+   "runs_on": "host",
+   "cost_class": "subscription",
+   "strengths": "Gemini long context (Google AI Pro), multimodal",
+   "when_to_use": "very long inputs, whole-repo/whole-doc reading",
+   "available": true,
+   "backend": "agy",
+   "kinds": [
+    "long_context",
+    "research",
+    "coding"
+   ],
+   "keywords": [
+    "entire codebase",
+    "whole repo",
+    "long document",
+    "hundreds of pages",
+    "1m tokens",
+    "very long",
+    "transcript"
+   ]
+  },
+  {
+   "name": "script",
+   "type": "cli",
+   "runs_on": "host",
+   "cost_class": "free",
+   "strengths": "deterministic shell command, no AI",
+   "when_to_use": "file jobs where a command does the work (--cmd)",
+   "available": true,
+   "backend": "script",
+   "kinds": [
+    "file"
+   ]
+  },
+  {
+   "name": "claude:docx",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "Word files",
+   "when_to_use": "prompt mentions: docx, word document, word doc, .docx, memo document",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "docx",
+    "word document",
+    "word doc",
+    ".docx",
+    "memo document"
+   ],
+   "inject": "Use the `docx` skill to create/edit the Word document."
+  },
+  {
+   "name": "claude:xlsx",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "Excel files",
+   "when_to_use": "prompt mentions: xlsx, excel, spreadsheet, workbook, .xlsx",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "xlsx",
+    "excel",
+    "spreadsheet",
+    "workbook",
+    ".xlsx"
+   ],
+   "inject": "Use the `xlsx` skill for the spreadsheet (formulas, formatting)."
+  },
+  {
+   "name": "claude:pptx",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "PowerPoint",
+   "when_to_use": "prompt mentions: pptx, powerpoint, slide deck, slides, presentation",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "pptx",
+    "powerpoint",
+    "slide deck",
+    "slides",
+    "presentation"
+   ],
+   "inject": "Use the `pptx` skill to build the deck."
+  },
+  {
+   "name": "claude:pdf",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "PDF",
+   "when_to_use": "prompt mentions: pdf, fill form, merge pdf, extract from pdf",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "pdf",
+    "fill form",
+    "merge pdf",
+    "extract from pdf"
+   ],
+   "inject": "Use the `pdf` skill for PDF reading/creation."
+  },
+  {
+   "name": "claude:deep-research",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "multi-step web research",
+   "when_to_use": "prompt mentions: deep research, research report, multi-source, comprehensive",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "deep research",
+    "research report",
+    "multi-source",
+    "comprehensive"
+   ],
+   "inject": "Use the `deep-research` skill; cite sources."
+  },
+  {
+   "name": "claude:mcp-builder",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "building MCP servers",
+   "when_to_use": "prompt mentions: mcp server, build an mcp, model context protocol",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "mcp server",
+    "build an mcp",
+    "model context protocol"
+   ],
+   "inject": "Use the `mcp-builder` skill."
+  },
+  {
+   "name": "claude:skill-creator",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "authoring skills",
+   "when_to_use": "prompt mentions: write a skill, create a skill, skill.md",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "write a skill",
+    "create a skill",
+    "skill.md"
+   ],
+   "inject": "Use the `skill-creator` skill."
+  },
+  {
+   "name": "claude:web-artifacts-builder",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "single-page web artifacts",
+   "when_to_use": "prompt mentions: landing page, html artifact, react artifact, web artifact",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "landing page",
+    "html artifact",
+    "react artifact",
+    "web artifact"
+   ],
+   "inject": "Use the `web-artifacts-builder` skill."
+  },
+  {
+   "name": "claude:canvas-design",
+   "type": "skill",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "static visual design",
+   "when_to_use": "prompt mentions: poster, visual design, graphic",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "poster",
+    "visual design",
+    "graphic"
+   ],
+   "inject": "Use the `canvas-design` skill."
+  },
+  {
+   "name": "claude:engineering-plugin",
+   "type": "plugin",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "engineering playbooks",
+   "when_to_use": "prompt mentions: code review, debug, architecture, system design, testing strategy, tech debt",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "code review",
+    "debug",
+    "architecture",
+    "system design",
+    "testing strategy",
+    "tech debt",
+    "incident",
+    "postmortem",
+    "deploy checklist"
+   ],
+   "inject": "Use the engineering plugin skills that fit (code-review, debug, architecture, system-design, testing-strategy, tech-debt, incident-response)."
+  },
+  {
+   "name": "claude:marketing-plugin",
+   "type": "plugin",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "marketing playbooks",
+   "when_to_use": "prompt mentions: seo, campaign, competitive brief, email sequence, marketing, content plan",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "seo",
+    "campaign",
+    "competitive brief",
+    "email sequence",
+    "marketing",
+    "content plan",
+    "brand review"
+   ],
+   "inject": "Use the marketing plugin skills that fit (seo-audit, competitive-brief, campaign-plan, content-creation, email-sequence)."
+  },
+  {
+   "name": "claude:design-plugin",
+   "type": "plugin",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "design playbooks",
+   "when_to_use": "prompt mentions: ux, ux copy, accessibility, design critique, user research, design system",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "ux",
+    "ux copy",
+    "accessibility",
+    "design critique",
+    "user research",
+    "design system"
+   ],
+   "inject": "Use the design plugin skills that fit (ux-copy, accessibility-review, design-critique, user-research, design-system)."
+  },
+  {
+   "name": "claude:operations-plugin",
+   "type": "plugin",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "ops playbooks",
+   "when_to_use": "prompt mentions: runbook, risk assessment, process doc, vendor review, status report, change request",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "runbook",
+    "risk assessment",
+    "process doc",
+    "vendor review",
+    "status report",
+    "change request",
+    "compliance"
+   ],
+   "inject": "Use the operations plugin skills that fit (runbook, risk assessment, process-doc, vendor-review, status-report)."
+  },
+  {
+   "name": "claude:google-drive-mcp",
+   "type": "mcp",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "Drive access",
+   "when_to_use": "prompt mentions: google drive, google doc, drive folder, gdoc",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "google drive",
+    "google doc",
+    "drive folder",
+    "gdoc"
+   ],
+   "inject": "Use the claude.ai Google Drive MCP (read-only unless the task says otherwise)."
+  },
+  {
+   "name": "claude:gmail-mcp",
+   "type": "mcp",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "mail read",
+   "when_to_use": "prompt mentions: gmail, inbox, email thread",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "gmail",
+    "inbox",
+    "email thread"
+   ],
+   "inject": "Use the claude.ai Gmail MCP read-only. Never send email."
+  },
+  {
+   "name": "claude:calendar-mcp",
+   "type": "mcp",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "calendar read",
+   "when_to_use": "prompt mentions: calendar, meeting times, schedule",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "calendar",
+    "meeting times",
+    "schedule"
+   ],
+   "inject": "Use the claude.ai Google Calendar MCP read-only."
+  },
+  {
+   "name": "claude:canva-mcp",
+   "type": "mcp",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "Canva designs",
+   "when_to_use": "prompt mentions: canva",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "canva"
+   ],
+   "inject": "Use the claude.ai Canva MCP."
+  },
+  {
+   "name": "claude:tldraw-mcp",
+   "type": "mcp",
+   "runs_on": "host (claude)",
+   "cost_class": "subscription",
+   "strengths": "diagrams",
+   "when_to_use": "prompt mentions: diagram, whiteboard, tldraw, flowchart",
+   "available": true,
+   "for_backends": [
+    "claude"
+   ],
+   "keywords": [
+    "diagram",
+    "whiteboard",
+    "tldraw",
+    "flowchart"
+   ],
+   "inject": "Use the claude.ai tldraw MCP for the diagram."
+  },
+  {
+   "name": "codex:github-plugin",
+   "type": "plugin",
+   "runs_on": "host (codex)",
+   "cost_class": "subscription",
+   "strengths": "GitHub",
+   "when_to_use": "prompt mentions: github, pull request, github issue, ci status",
+   "available": true,
+   "for_backends": [
+    "codex"
+   ],
+   "keywords": [
+    "github",
+    "pull request",
+    "github issue",
+    "ci status"
+   ],
+   "inject": "Use the GitHub plugin for repo/PR/issue context (read-only unless told)."
+  },
+  {
+   "name": "codex:google-workspace-plugins",
+   "type": "plugin",
+   "runs_on": "host (codex)",
+   "cost_class": "subscription",
+   "strengths": "Google Workspace",
+   "when_to_use": "prompt mentions: google drive, gmail, google calendar, contacts",
+   "available": true,
+   "for_backends": [
+    "codex"
+   ],
+   "keywords": [
+    "google drive",
+    "gmail",
+    "google calendar",
+    "contacts"
+   ],
+   "inject": "Use the Gmail/Drive/Calendar/Contacts plugins read-only."
+  },
+  {
+   "name": "codex:sites-pages-plugins",
+   "type": "plugin",
+   "runs_on": "host (codex)",
+   "cost_class": "subscription",
+   "strengths": "sites",
+   "when_to_use": "prompt mentions: website, static site, web page",
+   "available": true,
+   "for_backends": [
+    "codex"
+   ],
+   "keywords": [
+    "website",
+    "static site",
+    "web page"
+   ],
+   "inject": "Use the Sites/Pages plugins if publishing a page is in scope."
+  },
+  {
+   "name": "cursor:review-skills",
+   "type": "skill",
+   "runs_on": "host (cursor_cli)",
+   "cost_class": "subscription",
+   "strengths": "reviews",
+   "when_to_use": "prompt mentions: code review, security review, review this pr, split into prs",
+   "available": true,
+   "for_backends": [
+    "cursor_cli"
+   ],
+   "keywords": [
+    "code review",
+    "security review",
+    "review this pr",
+    "split into prs"
+   ],
+   "inject": "Use the built-in review / review-security / split-to-prs skills."
+  },
+  {
+   "name": "agy:automation",
+   "type": "skill",
+   "runs_on": "host (agy)",
+   "cost_class": "subscription",
+   "strengths": "automation",
+   "when_to_use": "prompt mentions: automate, automation, browser automation",
+   "available": true,
+   "for_backends": [
+    "agy"
+   ],
+   "keywords": [
+    "automate",
+    "automation",
+    "browser automation"
+   ],
+   "inject": "Use the built-in automation skill."
+  },
+  {
+   "name": "grok:web-search",
+   "type": "tool",
+   "runs_on": "host (grok)",
+   "cost_class": "subscription",
+   "strengths": "live web search",
+   "when_to_use": "prompt mentions: latest, news, today, this week, current, trending",
+   "available": true,
+   "for_backends": [
+    "grok"
+   ],
+   "keywords": [
+    "latest",
+    "news",
+    "today",
+    "this week",
+    "current",
+    "trending"
+   ],
+   "inject": "Use built-in web search; give dated sources."
+  },
+  {
+   "name": "ce",
+   "type": "plugin",
+   "runs_on": "host (claude,codex)",
+   "cost_class": "subscription",
+   "strengths": "structured plan -> work -> review -> compound loop",
+   "when_to_use": "prompt mentions: plan this, implementation plan, brainstorm, code review, refactor, feature",
+   "available": true,
+   "for_backends": [
+    "claude",
+    "codex"
+   ],
+   "keywords": [
+    "plan this",
+    "implementation plan",
+    "brainstorm",
+    "code review",
+    "refactor",
+    "feature",
+    "debug",
+    "simplify",
+    "ideate",
+    "compound",
+    "pr feedback",
+    "worktree"
+   ],
+   "inject": "Use the Compound Engineering skills that fit: ce-plan before building, ce-work to implement, ce-code-review / ce-debug / ce-simplify-code as needed, ce-compound to record learnings. Do not push or open PRs unless the task says so.",
+   "notes": "claude plugin + codex plugin"
+  },
+  {
+   "name": "probe-verify",
+   "type": "skill",
+   "runs_on": "host (claude,codex,grok)",
+   "cost_class": "subscription",
+   "strengths": "independent falsification of a claim, plan, brief, estimate or code assertion",
+   "when_to_use": "prompt mentions: probe-verify, falsify, falsification, independent verification, independent verifier, fact-check",
+   "available": true,
+   "for_backends": [
+    "claude",
+    "codex",
+    "grok"
+   ],
+   "keywords": [
+    "probe-verify",
+    "falsify",
+    "falsification",
+    "independent verification",
+    "independent verifier",
+    "fact-check",
+    "fact check",
+    "verify this claim"
+   ],
+   "inject": "Act as the independent verifier (probe-verify): follow this method. Test the claim against dated primary sources, mark anything you cannot check as UNVERIFIED, separate observation / inference / opinion, give the strongest alternative, what the evidence favours and your confidence, and rank issues by consequence; report a claim that holds as holding. Read-only: no sends, posts, spend, logins or changes to external systems.",
+   "notes": "submit with --label probe-verify"
+  },
+  {
+   "name": "tool:tavily",
+   "type": "tool",
+   "runs_on": "host (codex,claude,grok,cursor_cli,agy)",
+   "cost_class": "free",
+   "strengths": "web search/extract CLI",
+   "when_to_use": "prompt mentions: search the web, web search, sources, find articles, extract, crawl",
+   "available": true,
+   "for_backends": [
+    "codex",
+    "claude",
+    "grok",
+    "cursor_cli",
+    "agy"
+   ],
+   "keywords": [
+    "search the web",
+    "web search",
+    "sources",
+    "find articles",
+    "extract",
+    "crawl"
+   ],
+   "inject": "For web search/extract you may run `tvly search \"<q>\"` / `tvly extract <url>` (Tavily free tier; keep calls few).",
+   "notes": "free tier, credit-capped; signed in (~/.tavily)"
+  },
+  {
+   "name": "tool:yt-dlp",
+   "type": "tool",
+   "runs_on": "host (codex,claude,grok,cursor_cli,agy)",
+   "cost_class": "free",
+   "strengths": "YouTube metadata/subtitles",
+   "when_to_use": "prompt mentions: youtube, video transcript, subtitles",
+   "available": true,
+   "for_backends": [
+    "codex",
+    "claude",
+    "grok",
+    "cursor_cli",
+    "agy"
+   ],
+   "keywords": [
+    "youtube",
+    "video transcript",
+    "subtitles"
+   ],
+   "inject": "For YouTube use `yt-dlp --skip-download --write-auto-subs <url>`."
+  },
+  {
+   "name": "tool:pdftotext",
+   "type": "tool",
+   "runs_on": "host (codex,claude,grok,cursor_cli,agy)",
+   "cost_class": "free",
+   "strengths": "PDF text",
+   "when_to_use": "prompt mentions: pdf, extract text",
+   "available": true,
+   "for_backends": [
+    "codex",
+    "claude",
+    "grok",
+    "cursor_cli",
+    "agy"
+   ],
+   "keywords": [
+    "pdf",
+    "extract text"
+   ],
+   "inject": "Extract PDF text with `pdftotext -layout file.pdf -` before reasoning."
+  },
+  {
+   "name": "tool:ffmpeg",
+   "type": "tool",
+   "runs_on": "host (codex,claude,grok,cursor_cli,agy)",
+   "cost_class": "free",
+   "strengths": "media",
+   "when_to_use": "prompt mentions: audio, video, convert, transcode",
+   "available": true,
+   "for_backends": [
+    "codex",
+    "claude",
+    "grok",
+    "cursor_cli",
+    "agy"
+   ],
+   "keywords": [
+    "audio",
+    "video",
+    "convert",
+    "transcode"
+   ],
+   "inject": "Use `ffmpeg` for media conversion."
+  }
+ ]
+}

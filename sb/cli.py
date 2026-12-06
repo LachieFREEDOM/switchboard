@@ -114,7 +114,7 @@ def _submit(a, st):
     explicit = getattr(a, "write_roots", None)
     roots = []
     if not a.cmd and (explicit or a.kind == "file"):
-        if a.agent or a.studio or a.repo or a.backend in ("cursor_cloud", "groq"):
+        if a.agent or a.studio or a.repo or a.backend in B.ADAPTERS.remote:
             raise ValueError("file delivery requires a local backend")
         a.no_agents = True
         roots = sorted({str(delivery.allowed_root(p, pol)) for p in (explicit or [])})

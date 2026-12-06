@@ -129,7 +129,8 @@
     "agy": 30,
     "script": 1000,
     "opencode": 40,
-    "groq": 1000
+    "groq": 1000,
+    "myapi": 20
   },
   "default_cooldown_minutes": {
     "cursor_cloud": 1440,
@@ -200,6 +201,17 @@
       "file": 45,
       "long_context": 120,
       "_doc": "agent job deadline: auto-chase once, then fail + alert after max(15min, deadline/2)."
+    }
+  },
+  "providers": {
+    "_comment": "Generic OpenAI-compatible HTTP providers, usable by configuration alone (sb/http_provider.py, docs/providers.md). Explicit opt-in only: sb submit --backend myapi. api_key_env is the NAME of an environment variable in the worker environment (or secrets.env); never put a key here.",
+    "myapi": {
+      "type": "openai_compatible",
+      "base_url": "https://api.example.com/v1",
+      "model": "example-model",
+      "api_key_env": "MYAPI_API_KEY",
+      "models": ["example-model"],
+      "max_tokens": 4096
     }
   },
   "free_models": {

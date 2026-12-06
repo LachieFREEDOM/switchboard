@@ -60,6 +60,8 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `sb/cli.py` | the `sb` command: `submit`, `do`, `status`, `result`/`get`, `wait`, `cancel`, `route`, `capacity`, `health`, `apply`, `verify`, `complete`, `dispatch`, `ping` |
 | `sb/core.py` | job store, routing, worker loop, fallback chain, priority queue, never-silent alerts |
 | `sb/backends.py` | one adapter per backend (argv builder, auth probe, output parser) and the prompt footer |
+| `sb/providers.py` | the provider interface (protocol) and the one registry every backend registers with; see [docs/providers.md](docs/providers.md) |
+| `sb/http_provider.py` | generic OpenAI-compatible HTTP provider, configured entirely from the policy `providers` block |
 | `sb/completion.py` | the `SB-STATUS` contract, verdicts, and the regex root-cause classifier |
 | `sb/ledger.py`, `sb/pools.py`, `sb/scorecard.py` | capacity ledger, shared-plan pools and headroom scoring, optional learned scorecard |
 | `sb/capabilities.py`, `registry.json` | keyword rules that attach the right skills/tools to a prompt (no model in the loop) |

@@ -2,6 +2,7 @@
 Subscription logins only: metered API-key env vars are stripped from every child process."""
 import json, os, re, shutil, subprocess, sys, threading, time, signal, urllib.request, urllib.error, base64, tempfile
 from . import job_secrets as JS
+from . import providers as P
 from .paths import default_root
 from .fsutil import flocked, write_json_atomic
 
@@ -11,7 +12,7 @@ SECRETS_FILE = os.environ.get("SB_SECRETS", os.path.join(default_root(), "secret
 
 # Variables never passed to children (metered keys + this host's own agent runtime vars).
 STRIP_EXACT = {"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
-               "OPENROUTER_API_KEY", "VENICE_API_KEY", "CURSOR_API_KEY", "ANTHROPIC_AUTH_TOKEN", "BWS_ACCESS_TOKEN",
+               "OPENROUTER_API_KEY", "CURSOR_API_KEY", "ANTHROPIC_AUTH_TOKEN", "BWS_ACCESS_TOKEN",
                "GROK_API_KEY"}
 STRIP_SUBSTR = ("API_KEY", "SECRET", "PASSWORD", "TOKEN")
 STRIP_PREFIX = ("CURSOR_", "__CURSOR")
@@ -197,8 +198,12 @@ def kill_tree(pid, grace=5.0):
 
 
 class Adapter:
+    """Base class for a provider (see sb/providers.py for the interface)."""
     name = "base"
     binary = None
+    kind = "cli"  # "cli" | "http" | "cloud"
+    pinned_only = False  # True: only runs when asked for with --backend; never in auto-routes or fallbacks
+    remote = False  # True: runs off-host (no local files, no job secrets, no write delivery)
     auth_argv = None  # read-only status command (no model call)
     POLL_S = 1.0  # deadline/stall check interval in run()
 
@@ -719,6 +724,7 @@ class CursorCloud(Adapter):
     """Cursor Cloud Agents API v1 (uses the Cursor plan via a user API key in secrets.env).
     Guards: non-Max model at normal effort only, explicit stop condition, wall-time + token caps, cancel on breach."""
     name = "cursor_cloud"; binary = None
+    kind = "cloud"; remote = True
     API = "https://api.cursor.com"
 
     def __init__(self, opener=None):
@@ -816,6 +822,7 @@ class Groq(Adapter):
     whisper-* models: the prompt's first line is an audio file path (absolute or relative to workdir) -> transcription.
     Limiter: sliding window in state/groq_rate.json, policy groq.rate_limit (default 30/min, 1000/day)."""
     name = "groq"; binary = None
+    kind = "http"; pinned_only = True; remote = True
     DEFAULT_MODEL = "openai/gpt-oss-120b"
     BSM_PY = os.environ.get("SB_BSM_PYTHON", sys.executable)
     BSM_GET = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "bsm_get.py")
@@ -921,7 +928,28 @@ class Groq(Adapter):
         return fail(f"groq HTTP {st}: {json.dumps(d)[:400]}" if st >= 300 else "groq returned empty text", st)
 
 
-ADAPTERS = {a.name: a for a in (CursorCloud(), Codex(), Claude(), Grok(), CursorCLI(), Agy(), OpenCode(), Script(), Groq())}
+ADAPTERS = P.REGISTRY  # the one provider registry; a dict, so ADAPTERS[name] / .get / .items keep working
+for _a in (CursorCloud(), Codex(), Claude(), Grok(), CursorCLI(), Agy(), OpenCode(), Script(), Groq()):
+    ADAPTERS.register(_a)
+BUILTIN = frozenset(ADAPTERS)
+
+
+def register_configured(policy):
+    """Register the generic HTTP providers declared in policy["providers"] (see sb/http_provider.py). Built-in names
+    cannot be replaced. Safe to call repeatedly (a configured provider is replaced by its latest definition)."""
+    cfg = (policy or {}).get("providers") or {}
+    if not cfg:
+        return []
+    from .http_provider import OpenAICompatible
+    out = []
+    for name, c in cfg.items():
+        if name.startswith("_"):
+            continue  # "_comment" and similar
+        if name in BUILTIN:
+            raise ValueError(f"providers.{name}: name is a built-in backend")
+        ADAPTERS.register(OpenAICompatible.from_config(name, c), replace=True); out.append(name)
+    return out
+
 
 # Imported after Adapter/Claude definitions to avoid a circular initialization.
 from .studio import Studio

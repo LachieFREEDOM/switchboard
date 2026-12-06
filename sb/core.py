@@ -22,14 +22,17 @@ EXTERNAL = ("awaiting_dispatch", "dispatched")  # waiting on a human approval or
 PINNED_RETRY_ORDER = {"claude": ("codex", "cursor_cli"), "codex": ("claude", "cursor_cli")}
 LOCAL_SUBSCRIPTIONS = frozenset(("claude", "codex", "cursor_cli", "grok", "agy", "studio_claude", "studio_codex"))
 # Metered or API-only backends are explicit opt-in: never silently retried on a subscription/other backend.
-PINNED_ONLY = frozenset(("groq",))
+# Which backends those are is declared by each provider (pinned_only) and tracked live by the registry (sb/providers.py).
+PINNED_ONLY = B.ADAPTERS.pinned
 NO_PINNED_FALLBACK = PINNED_ONLY
+REMOTE_ONLY = B.ADAPTERS.remote  # off-host providers: no local files, no job secrets, no write delivery
 
 
 def load_policy(root=None):
     root = root or ROOT
     with open(config_file(root, "policy", repo_fallback=False)) as f:
         p = json.load(f)
+    B.register_configured(p)
     forb = set(p.get("forbidden_backends", []))
     for kind, chain in p["routes"].items():
         for b in chain:
@@ -154,7 +157,7 @@ class Store:
         requested = secrets if secrets is not None else meta.get("secrets")
         names = JS.validate(requested, load_policy(self.root)) if requested else []
         if names:
-            if meta.get("agent") or meta.get("studio") or meta.get("backend") in ("cursor_cloud", "groq"):
+            if meta.get("agent") or meta.get("studio") or meta.get("backend") in REMOTE_ONLY:
                 raise ValueError("--secrets requires a local child-process backend")
             meta["secrets"] = names
             meta["no_agents"] = True
@@ -432,7 +435,7 @@ def route(meta, policy, ledger, now=None, check_auth=True, allowed=None):
         blk = ledger.blocked(b, now)
         if blk and blk.get("kind") == "disabled":
             out.append((b, f"disabled (ToS/eligibility): {blk['reason'][:80]}")); continue
-        if meta.get("secrets") and b in ("cursor_cloud", "groq"):
+        if meta.get("secrets") and b in REMOTE_ONLY:
             out.append((b, "secrets require a local child-process backend")); continue
         a = B.ADAPTERS.get(b)
         if a is None or b in policy.get("forbidden_backends", []):
@@ -442,7 +445,7 @@ def route(meta, policy, ledger, now=None, check_auth=True, allowed=None):
             out.append((b, why)); continue
         if b == "cursor_cloud" and not policy["cursor_cloud"].get("enabled", True):
             out.append((b, "disabled in policy")); continue
-        if meta.get("write_contract") and b in ("cursor_cloud", "groq"):
+        if meta.get("write_contract") and b in REMOTE_ONLY:
             out.append((b, "file delivery requires a local backend")); continue
         if check_auth:
             signed, detail = a.signed_in(os.path.join(ledger.dir, "auth.json"))
@@ -468,6 +471,7 @@ class Worker:
     def __init__(self, root=None, policy=None, adapters=None):
         self.store = Store(root); self.root = self.store.root
         self.policy = policy or load_policy(self.root)
+        B.register_configured(self.policy)
         self.adapters = adapters or B.ADAPTERS
         self.busy = {}  # backend -> count
         self.waiting = {}  # job id -> (priority, backends it would take now); see _acquire
@@ -706,7 +710,7 @@ class Worker:
         try:
             if values:
                 meta["no_agents"] = True
-                if meta.get("agent") or meta.get("studio") or meta.get("backend") in ("cursor_cloud", "groq"):
+                if meta.get("agent") or meta.get("studio") or meta.get("backend") in REMOTE_ONLY:
                     self.store._finish(meta, "failed", "Secrets require a local child-process backend.")
                     return "failed"
             return self._execute(meta)
@@ -823,8 +827,8 @@ class Worker:
                         text = text.rstrip() + "\n\nSB-STATUS: COMPLETE — script exited 0 (worker-added line)"
                     elif backend == "groq" and (meta.get("model") or "").startswith("whisper"):
                         text = text.rstrip() + "\n\nSB-STATUS: COMPLETE — audio transcribed (worker-added line)"
-                    elif backend == "groq":
-                        text = text.rstrip() + "\n\nSB-STATUS: PARTIAL — groq reply had no SB-STATUS line; text returned unverified (worker-added line)"
+                    elif getattr(self.adapters.get(backend), "kind", None) == "http" or backend == "groq":
+                        text = text.rstrip() + f"\n\nSB-STATUS: PARTIAL — {backend} reply had no SB-STATUS line; text returned unverified (worker-added line)"
                 status = st.verified_status(meta, text)
                 return st._finish(meta, status, text)
             if st.read(meta["id"]).get("cancel_requested"):

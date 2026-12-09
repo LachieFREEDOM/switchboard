@@ -226,6 +226,16 @@ Real `policy.json`, `agents.json`, `secrets.env`, `jobs/`, `state/` and `logs/` 
 variables: `SB_ROOT` (default: the checkout), `SB_WORKSPACE` (default `/workspace`), `SB_TZ` (default `UTC`),
 `SB_BSM_PYTHON`, `SB_STUDIO_HOST`, `SB_STUDIO_USER`, `SB_PEER_DIR`/`SB_PEER_SHA256`, `SB_RELAY_DIR`/`SB_RELAY_SHA256`.
 
+## Kits
+
+Two small, standalone companions live under `kits/`. Each is standard library only, has its own README, licence and
+tests, and speaks the same `SB-STATUS` contract as the router; copy the directory out if you want it on its own.
+
+| kit | what it is |
+|---|---|
+| [`kits/contracts/`](kits/contracts/README.md) | the three contracts that keep a fleet honest: a status line that must be present, a lessons register that reopens on recurrence, and an append-only promise ledger |
+| [`kits/pulse/`](kits/pulse/README.md) | a heartbeat for declared schedules and promises: checks for a successful receipt per item, flags overdue or missing ones, dedupes relays over a 4h window, pluggable notifiers |
+
 ## What is not included
 
 - The peer-agent consumer scripts that `sb/agents.py` pins by SHA-256. Without your own consumers and pins, the agent

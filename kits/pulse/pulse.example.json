@@ -1,0 +1,41 @@
+{
+  "timezone": "UTC",
+  "receipts": "state/receipts.jsonl",
+  "state": "state/pulse_state.json",
+  "grace_minutes": 30,
+  "dedupe_hours": 4,
+  "items": [
+    {
+      "name": "hourly-sync",
+      "every": "1h",
+      "owner": "ops"
+    },
+    {
+      "name": "nightly-backup",
+      "daily": "02:00",
+      "owner": "ops"
+    },
+    {
+      "name": "weekly-report",
+      "weekly": "mon 09:00",
+      "owner": "ann",
+      "grace_minutes": 120
+    },
+    {
+      "name": "ship-q4-summary",
+      "due": "2026-06-30T17:00",
+      "owner": "ann"
+    }
+  ],
+  "notifiers": [
+    {
+      "type": "stdout"
+    },
+    {
+      "type": "webhook",
+      "url": "https://hooks.example.com/pulse",
+      "timeout": 10,
+      "enabled": false
+    }
+  ]
+}

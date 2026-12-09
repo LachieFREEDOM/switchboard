@@ -1,0 +1,4 @@
+{"rows": [
+ {"provider": "OpenCode Zen", "model_ids": ["opencode/alpha-free"], "tier": "zdr", "doc_url": "https://example.org/privacy", "quote": "Zero retention, no training.", "checked_on": "2026-12-10"},
+ {"provider": "OpenCode Zen", "model_ids": ["opencode/bravo-free"], "tier": "no_training", "doc_url": "https://example.org/privacy", "quote": "Not used for training.", "checked_on": "2026-12-10"}
+]}

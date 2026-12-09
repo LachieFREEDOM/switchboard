@@ -1,0 +1,11 @@
+{
+ "fetched_at": "2026-12-10T07:17:02+11:00",
+ "sources": {
+  "opencode_cli": ["opencode/alpha-free", "opencode/bravo-free", "opencode/charlie-free"],
+  "opencode_zen_api": ["opencode/alpha-free", "opencode/bravo-free"],
+  "opencode_zen_docs": ["Alpha Free", "Bravo Free", "Charlie Free"],
+  "openrouter_free": ["vendor/delta:free", "vendor/echo:free"],
+  "chutes_free": []
+ },
+ "errors": {}
+}

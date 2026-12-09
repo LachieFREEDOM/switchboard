@@ -72,6 +72,7 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `sb/inline.py` | `sb-inline`: write the same job records for work an operator chose to run outside the queue |
 | `sb/studio.py` | optional second-host runners (Claude Code and Codex over SSH, disabled by default) |
 | `guards/`, `tools/` | capacity probe guard, weekly report, route replay, job audit, free-model watcher |
+| `freeway/` | ranks free models by data-policy tier for jobs already pinned to free with public text; ranks only, never routes (see `freeway/README.md`) |
 
 ## Backends
 

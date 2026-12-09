@@ -1,0 +1,2 @@
+{"run_at": "2026-12-06T07:17:00+11:00", "changed": true, "diff": {"opencode_cli": {"added": ["opencode/charlie-free"], "removed": [], "count": 3, "first_run": false}}, "errors": {}}
+{"run_at": "2026-12-09T07:17:00+11:00", "changed": true, "diff": {"openrouter_free": {"added": ["vendor/echo:free"], "removed": ["vendor/foxtrot:free"], "count": 2, "first_run": false}}, "errors": {}}

@@ -1,0 +1,165 @@
+{
+ "_comment": "Hand-kept. Tiers: zdr (provider states zero retention and no training), no_training (states no training, some retention), non_private (anything else). Sourced only from the provider's own public docs; quote is verbatim and under 50 words. Any model without a row is non_private. If a doc is ambiguous the row is non_private and the note says why. A zdr or no_training tier never clears private data: free models get public text only. Re-check with check_policy.py. For OpenRouter :free endpoints the note names the upstream provider that serves the endpoint (from the public endpoints API) and what its own terms say.",
+ "rows": [
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/deepseek-v4.1-flash-free"],
+   "tier": "zdr",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "DeepSeek V4.1 Flash Free is free on OpenCode for a limited time. Its provider follows a zero-retention policy and does not use your data for model training.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/hy4-flash-free"],
+   "tier": "zdr",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Hy4 flash Free is free on OpenCode for a limited time. Its provider follows a zero-retention policy and does not use your data for model training.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/subq-savant-1.4-free"],
+   "tier": "no_training",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "SubQ Savant 1.4 Free: Not used for model training, but requests are retained and may be reviewed by the provider to detect misuse.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/muse-ember-1.1-free"],
+   "tier": "no_training",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Muse Ember 1.1 Free: Not used for model training. Data is retained for 30 days.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/mimo-v2.6-flash-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "MiMo-V2.6-Flash Free is available on OpenCode for a limited time. The team is using this time to collect feedback.",
+   "checked_on": "2026-12-10",
+   "note": "Ambiguous. The page's general privacy clause (zero retention, no training, with listed exceptions) does not list this model, but its own entry says the team is collecting feedback and makes no retention or training statement."
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/jev-1.13-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Jev 1.13 Free is available on OpenCode for a limited time.",
+   "checked_on": "2026-12-10",
+   "note": "Ambiguous. No model-specific retention or training statement; only the page's general clause, which is not treated as enough for a free model."
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/big-pickle"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Big Pickle: During its free period, collected data may be used to improve the model.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/tidepool-alpha-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Tidepool Alpha Free: During its free period, collected data is retained and used to improve the model.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/seaglass-alpha-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Seaglass Alpha Free: During its free period, collected data is retained and used to improve the model.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/iceman-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Iceman Free: During its free period, collected data is retained and used to improve the model.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/flint-40b-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Flint 40B Free: During its free period, collected data may be used to improve the model. Data is retained for 30 days.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/nemotron-3.5-lightning-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Nemotron 3.5 Lightning Free (NVIDIA free endpoints): Trial use only — do not submit personal or confidential data. Your use is logged for security purposes and to improve NVIDIA products and services.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/nemotron-3.5-super-vl-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Nemotron 3.5 Super VL Free (NVIDIA free endpoints): Trial use only — do not submit personal or confidential data. Your use is logged for security purposes and to improve NVIDIA products and services.",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "provider": "OpenCode Zen",
+   "model_ids": ["opencode/tinsel-alpha-free"],
+   "tier": "non_private",
+   "doc_url": "https://opencode.ai/docs/console/models/",
+   "quote": "Our providers follow a zero-retention policy and do not use your data for model training, with the following exceptions:",
+   "checked_on": "2026-12-10",
+   "note": "Ambiguous. The model is listed by the opencode CLI but is not named anywhere on the docs page; the general clause alone is not treated as a statement about this model."
+  },
+  {
+   "provider": "OpenRouter (upstream: Google AI Studio)",
+   "model_ids": ["google/gemma-4-26b-a4b-it:free", "google/gemma-4-31b-it:free", "google/lyria-3-clip-preview", "google/lyria-3-pro-preview"],
+   "tier": "non_private",
+   "doc_url": "https://ai.google.dev/gemini-api/terms",
+   "quote": "When you use Unpaid Services, including, for example, Google AI Studio and the unpaid quota on Gemini API, Google uses the content you submit to the Services and any generated responses to provide, improve, and develop Google products and services and machine learning technologies",
+   "checked_on": "2026-12-10",
+   "note": "OpenRouter's public endpoints API lists Google AI Studio as the only provider of these $0 endpoints, which is Google's unpaid quota. Google's own terms say unpaid-service content is used to improve Google products and may be read by human reviewers. The two Lyria ids are audio-output models and are not probed."
+  },
+  {
+   "provider": "OpenRouter (upstream: Liquid)",
+   "model_ids": ["liquid/lfm-3-1.7b:free"],
+   "tier": "non_private",
+   "doc_url": "https://www.liquid.ai/privacy-policy",
+   "quote": "Training, fine-tuning or otherwise enhancing AI models and related technologies using inputs and outputs you share",
+   "checked_on": "2026-12-10",
+   "note": "OpenRouter's public endpoints API lists Liquid as the only provider of this $0 endpoint. Liquid's privacy policy lists training on shared inputs and outputs among its uses of data."
+  },
+  {
+   "provider": "OpenRouter (upstream: Google Vertex and Meta)",
+   "model_ids": ["meta/muse-ember-1.1:free"],
+   "tier": "non_private",
+   "doc_url": "https://openrouter.ai/privacy",
+   "quote": "Different Model Providers have different data practices, including with respect to whether they retain or use your Inputs and Outputs to train, fine-tune, evaluate, or improve their Models. Some Model Providers may use your Inputs and Outputs for model training or improvement.",
+   "checked_on": "2026-12-10",
+   "note": "Ambiguous. OpenRouter's public endpoints API lists two providers for this $0 endpoint (Google via Vertex, and Meta). Meta's developer terms (https://ai.developer.meta.com/legal/terms-of-service) say Standard Services content is not used to train Meta models but Contributor Services content is; which service backs the free endpoint is not stated, so the row stays non_private."
+  },
+  {
+   "provider": "OpenRouter (upstream: NVIDIA)",
+   "model_ids": ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "nvidia/nemotron-3-ultra-550b-a55b:free"],
+   "tier": "non_private",
+   "doc_url": "https://openrouter.ai/privacy",
+   "quote": "Different Model Providers have different data practices, including with respect to whether they retain or use your Inputs and Outputs to train, fine-tune, evaluate, or improve their Models. Some Model Providers may use your Inputs and Outputs for model training or improvement.",
+   "checked_on": "2026-12-10",
+   "note": "OpenRouter's public endpoints API lists Nvidia as the only provider of these $0 endpoints. NVIDIA's API Trial Terms of Service (PDF linked from OpenRouter's providers API, section 3.3) say NVIDIA collects 'User Content and Generated Content to improve NVIDIA products and services, including AI models.' The PDF is not string-checkable by check_policy.py, so the OpenRouter page is the checked source."
+  },
+  {
+   "provider": "Groq",
+   "model_ids": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+   "tier": "no_training",
+   "doc_url": "https://console.groq.com/docs/legal/services-agreement",
+   "quote": "For clarity, Groq is not permitted to use Inputs or Outputs for training or fine-tuning any AI Model Services or other models, unless explicitly granted permission or instructed by Customer.",
+   "checked_on": "2026-12-10",
+   "note": "Not zdr by default: Groq's Your Data page (https://console.groq.com/docs/your-data) says inference requests are not retained by default but may be logged for up to 30 days for reliability or abuse investigation unless Zero Data Retention is enabled in the account's Data Controls. The tier reflects the default. Groq models are not in the watcher feed yet, so this row is not ranked."
+  }
+ ]
+}

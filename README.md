@@ -13,6 +13,13 @@ This is a cleaned copy of the router I run for my own agent fleet (Grok Bot agen
 reachable over SSH). Private configuration, job history and the peer-agent consumer scripts are not included; see
 [What is not included](#what-is-not-included).
 
+## Works with / tested on
+
+- **Callers:** any agent or script that can run a shell command can submit jobs with `sb submit` and read results with `sb result`.
+- **Backends:** the flat-rate CLIs above; each one must be installed and signed in on the host before the router will pick it.
+- **Tested on:** Debian GNU/Linux 13 (Linux 6.12, x86_64) with Python 3.13.5; 302 tests pass.
+- **In use:** in daily use behind a Grok Bot agent fleet, with an OpenClaw agent on a Mac reached over SSH.
+
 ## Why
 
 One operator runs several agents (Grok Bot instances plus CLI coding agents). Each agent turn that thinks hard on

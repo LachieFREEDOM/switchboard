@@ -40,7 +40,7 @@ class ClaudeSh(B.Claude):
 def run_sh(cmd, minutes, timeout_s=60, adapter=None):
     d = tempfile.mkdtemp(prefix="sbstall-")
     pol = dict(QPOL, stall_watchdog={"minutes": minutes, "skip_backends": []})
-    job = {"id": "t", "cmd": cmd, "workdir": d, "logdir": d}
+    job = {"id": "t", "cmd": cmd, "workdir": d, "logdir": d, "public_text": True}
     t0 = time.time()
     r = (adapter or Sh()).run(job, "x", os.path.join(d, "p"), pol, timeout_s, d)
     return r, time.time() - t0, d

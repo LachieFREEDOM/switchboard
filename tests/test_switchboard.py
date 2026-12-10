@@ -565,13 +565,14 @@ class TestGroq(unittest.TestCase):
     def job(self, **k):
         return dict({"id": "j", "workdir": self.d, "logdir": self.d, "kind": "research"}, **k)
     def test_policy(self):
-        self.assertEqual(POLICY["routes"]["coding"][-1], "opencode"); self.assertEqual(POLICY["routes"]["file"][-1], "opencode")
-        for chain in POLICY["routes"].values(): self.assertNotIn("groq", chain)
+        for backend in ("opencode", "groq"):
+            for chain in POLICY["routes"].values(): self.assertNotIn(backend, chain)
         self.assertEqual(POLICY["free_models"]["groq"][0], "openai/gpt-oss-120b")
+        self.assertEqual(POLICY["free_models"]["private_ok"], [])
         self.assertIn("groq", B.ADAPTERS)
     def test_chat_and_key_only_in_header(self):
         g = B.Groq(opener=self.opener(), key_fn=lambda: "gsk_TEST", state_dir=self.d)
-        r = g.run(self.job(), "ping", None, POLICY, 60, self.d)
+        r = g.run(self.job(public_text=True), "ping", None, POLICY, 60, self.d)
         self.assertTrue(r["ok"]); self.assertEqual(r["text"], "pong"); self.assertEqual(r["tokens"], 7)
         req = self.calls[0]; self.assertTrue(req.full_url.endswith("/chat/completions"))
         self.assertEqual(json.loads(req.data)["model"], "openai/gpt-oss-120b")
@@ -581,7 +582,7 @@ class TestGroq(unittest.TestCase):
         self.assertNotIn("GROQ_API_KEY", B.clean_env({}))
     def test_model_not_allowed(self):
         g = B.Groq(opener=self.opener(), key_fn=lambda: "k", state_dir=self.d)
-        r = g.run(self.job(model="llama-paid"), "x", None, POLICY, 60, self.d)
+        r = g.run(self.job(model="llama-paid", public_text=True), "x", None, POLICY, 60, self.d)
         self.assertFalse(r["ok"]); self.assertEqual(self.calls, [])
     def test_limiter(self):
         p = json.loads(json.dumps(POLICY)); p["groq"]["rate_limit"] = {"per_minute": 2, "per_day": 3}
@@ -594,6 +595,23 @@ class TestGroq(unittest.TestCase):
     def test_whisper(self):
         open(os.path.join(self.d, "a.wav"), "wb").write(b"RIFF")
         g = B.Groq(opener=self.opener(body={"text": "hello"}), key_fn=lambda: "k", state_dir=self.d)
-        r = g.run(self.job(model="whisper-large-v3"), "a.wav\nrest", None, POLICY, 60, self.d)
+        r = g.run(self.job(model="whisper-large-v3", public_text=True), "a.wav\nrest", None, POLICY, 60, self.d)
         self.assertTrue(r["ok"]); self.assertEqual(r["text"], "hello\n\nSB-STATUS: COMPLETE — audio transcribed")
         self.assertTrue(self.calls[0].full_url.endswith("/audio/transcriptions"))
+    def test_whisper_refused_without_public_text_or_on_private_audio(self):
+        # Groq Whisper is public audio only; nothing is sent (no key read, no request).
+        open(os.path.join(self.d, "a.wav"), "wb").write(b"RIFF")
+        keys = []
+        g = B.Groq(opener=self.opener(body={"text": "hello"}), key_fn=lambda: keys.append(1) or "k", state_dir=self.d)
+        r = g.run(self.job(model="whisper-large-v3"), "a.wav", None, POLICY, 60, self.d)
+        self.assertFalse(r["ok"]); self.assertIn("public-text", r["detail"])
+        r = g.run(self.job(model="whisper-large-v3", public_text=True, secrets=["X"]), "a.wav", None, POLICY, 60, self.d)
+        self.assertFalse(r["ok"]); self.assertIn("secrets", r["detail"])
+        priv = tempfile.mkdtemp(prefix="sbtest-"); os.makedirs(os.path.join(priv, "notion-export"))
+        ap = os.path.join(priv, "notion-export", "memo.wav"); open(ap, "wb").write(b"RIFF")
+        try:
+            r = g.run(self.job(model="whisper-large-v3", public_text=True), ap, None, POLICY, 60, self.d)
+        finally:
+            shutil.rmtree(priv)
+        self.assertFalse(r["ok"]); self.assertIn("private path", r["detail"])
+        self.assertEqual(self.calls, [])

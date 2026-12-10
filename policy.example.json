@@ -16,8 +16,7 @@
       "claude",
       "grok",
       "cursor_cli",
-      "agy",
-      "opencode"
+      "agy"
     ],
     "research": [
       "codex",
@@ -35,8 +34,7 @@
       "script",
       "codex",
       "claude",
-      "grok",
-      "opencode"
+      "grok"
     ],
     "security": [
       "codex"
@@ -210,12 +208,14 @@
       "base_url": "https://api.example.com/v1",
       "model": "example-model",
       "api_key_env": "MYAPI_API_KEY",
-      "models": ["example-model"],
+      "models": [
+        "example-model"
+      ],
       "max_tokens": 4096
     }
   },
   "free_models": {
-    "_comment": "$0 models: opencode = --backend opencode --model X (OpenCode Zen free tier, no key); groq = --backend groq --model X (free tier, key from the secret store). Not in auto-routes. Refresh the list: sb free-models.",
+    "_comment": "$0 models: opencode = OpenCode Zen free tier (no key); groq = free tier (key from the secret store). Never in auto-routes. A job reaches one only with --public-text: either pinned (--backend opencode|groq --model X) or picked by Freeway. Refresh the list: sb free-models.",
     "opencode": [
       "opencode/deepseek-v4.1-flash-free",
       "opencode/glm-5.3-flash-free",
@@ -224,11 +224,8 @@
       "opencode/mimo-v2.6-flash-free",
       "opencode/big-pickle"
     ],
-    "private_ok": [
-      "opencode/deepseek-v4.1-flash-free",
-      "opencode/glm-5.3-flash-free"
-    ],
-    "_private_ok": "zero-retention or no-training providers per the OpenCode Zen docs; others may log or train on prompts - never send private data to them",
+    "private_ok": [],
+    "_private_ok": "Empty by design: no free model is cleared for private data, whatever its provider says about retention (ZDR or no-training included). Every free-model job needs --public-text and is refused with --secrets or a private workdir/write-root.",
     "groq": [
       "openai/gpt-oss-120b",
       "openai/gpt-oss-20b",
@@ -296,5 +293,20 @@
       "/workspace/switchboard/state"
     ],
     "_doc": "Where jobs may write outside their own dir. Adjust to your layout (and SB_WORKSPACE)."
+  },
+  "freeway": {
+    "_doc": "Freeway routing: a --public-text job with no --backend/--model, not agent/studio/script/fan-out, no --secrets, no Notion work and no private workdir/write-root tries the free picks for its kind from state/freeway/shortlist.json (OpenCode first, Groq second, then by score) before its normal route. A free failure, timeout, reply without SB-STATUS COMPLETE or turn limit falls through automatically. A shortlist older than stale_hours or missing means no free attempt, with the reason logged. Off by default: run tools/freeway_nightly.py once, then set enabled true. enabled:false restores the previous behaviour exactly.",
+    "enabled": false,
+    "shortlist": "state/freeway/shortlist.json",
+    "stale_hours": 36,
+    "kinds": [
+      "coding",
+      "research",
+      "long_context",
+      "file"
+    ],
+    "max_free_attempts": 2,
+    "attempt_timeout_minutes": 10,
+    "require_probe_pass": true
   }
 }

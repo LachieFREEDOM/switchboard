@@ -109,6 +109,10 @@ def plan(meta, prompt, policy, ledger, route_fn, root, check_auth=True):
     affinities = {b: sum(c['score'] for c in cs if not c['name'].startswith('tool:')) for b,cs in caps.items()}
     order, pool_reasons = pools.reorder(order, meta, policy, ledger, prompt, affinities)
     reasons.extend(pool_reasons)
+    if meta.get("freeway"):  # Freeway free picks stay first; its reasons explain the pick (or why none)
+        from .core import freeway_front
+        order = freeway_front(order, meta)
+        reasons.extend(meta["freeway"].get("reasons") or [])
     if meta.get('studio') and not meta.get('backend') and not meta.get('agent'):
         candidates = [(b,w) for b,w in order if not w]
         relay_block = ledger.blocked('agent:relay')

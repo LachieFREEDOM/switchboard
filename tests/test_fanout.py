@@ -89,7 +89,8 @@ class TestFanoutRun(unittest.TestCase):
                           opencode={"ok": True, "rc": 0, "text": "MERGED ANSWER"})
         w = C.Worker(self.root, policy=POLICY, adapters=B.ADAPTERS)
         jid = w.store.submit("research", "compare a and b", extra={"fanout": 2, "fanout_merge": True,
-                                                                    "fanout_backends": ["codex", "claude"]})
+                                                                    "fanout_backends": ["codex", "claude"],
+                                                                    "public_text": True})
         self.assertEqual(w.execute(w.store.read(jid)), "done")
         body = open(os.path.join(w.store.jdir(jid), "RESULT.md")).read()
         self.assertIn("MERGED ANSWER", body)

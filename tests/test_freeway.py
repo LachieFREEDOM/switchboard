@@ -1,8 +1,9 @@
-"""freeway/: tiering default, ranker ordering, no raw output in probe files, unknown models are non_private."""
+"""freeway/: tiering default, ranker ordering, no raw output in probe files, unknown models are non_private,
+per-kind probes and by_kind ranking, router picks (allow-list, probe pass, stale shortlist)."""
 import json, os, shutil, sys, tempfile, unittest
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
-from freeway import policy, probe, rank
+from freeway import policy, probe, rank, router
 
 FIX = os.path.join(ROOT_DIR, "freeway", "fixtures")
 
@@ -167,6 +168,136 @@ class TestProbe(unittest.TestCase):
             self.assertNotIn("SENTINEL", text)
             self.assertNotIn("provider said", text)
         self.assertEqual({r["error"] for r in json.load(open(out))["results"] if r["ran"]}, {"provider_error"})
+
+
+ANSWERS = {"add-17-25-v1": "42", "py-len-v1": "7", "passage-count-v1": "31", "json-echo-v1": '{"ok": true, "n": 9}'}
+
+
+def answer_runner(fail_kind=None, fail_model=None):
+    """A 3-argument runner that answers each fixed prompt correctly unless (fail_model, fail_kind) matches."""
+    def run(model, timeout, prompt):
+        pid = next(k for k, (i, p, _) in probe.PROBES.items() if p == prompt)
+        if pid == fail_kind and model == fail_model:
+            return "nope", None
+        return ANSWERS[probe.PROBES[pid][0]], None
+    return run
+
+
+class TestPerKind(unittest.TestCase):
+    def setUp(self):
+        self.current = fix("current.sample.json")
+        self.cands = rank.load_candidates(self.current)
+        self.allow = rank.load_allowlist(fix("allowlist.sample.json"))
+        self.rows = policy.load(os.path.join(FIX, "policy.sample.json"))
+
+    def test_every_kind_has_a_fixed_answer_regex(self):
+        self.assertEqual(probe.KINDS, ("general", "coding", "research", "file"))
+        for k, (pid, prompt, rx) in probe.PROBES.items():
+            self.assertTrue(probe.check(ANSWERS[pid], k), k)
+            self.assertFalse(probe.check("I think the answer is 12 or 13", k), k)
+            self.assertNotIn("/workspace", prompt)  # public text only
+        self.assertTrue(probe.check(' ```json\n{"ok": true, "n": 9}\n``` ', "file"))
+        self.assertFalse(probe.check('{"ok": false, "n": 9}', "file"))
+
+    def test_probe_all_records_carry_kind_and_two_arg_runners_still_work(self):
+        run = probe.probe_all(self.cands, runners={"opencode": answer_runner("coding", "opencode/alpha-free")},
+                              kinds=probe.KINDS, now="2026-12-10T07:30:00+11:00")
+        recs = {(r["model"], r["kind"]): r for r in run["results"]}
+        self.assertEqual(run["prompts"], {k: v[0] for k, v in probe.PROBES.items()})
+        for r in run["results"]:
+            self.assertEqual(tuple(r), probe.RECORD_KEYS)
+        self.assertFalse(recs[("opencode/alpha-free", "coding")]["ok"])
+        self.assertTrue(recs[("opencode/alpha-free", "general")]["ok"])
+        self.assertTrue(recs[("opencode/bravo-free", "file")]["ok"])
+        self.assertEqual(recs[("vendor/delta:free", "research")]["error"], "not_probed")
+        legacy = probe.probe_all(self.cands, runners={"opencode": lambda m, t: ("42", None)}, now="2026-12-10T07:30:00+11:00")
+        self.assertEqual({r["kind"] for r in legacy["results"]}, {"general"})
+        self.assertTrue(all(r["ok"] for r in legacy["results"] if r["ran"]))
+
+    def test_by_kind_uses_that_kinds_probes_and_is_deterministic(self):
+        run = probe.probe_all(self.cands, runners={"opencode": answer_runner("coding", "opencode/alpha-free")},
+                              kinds=probe.KINDS, now="2026-12-10T07:30:00+11:00")
+        v1 = {"run_at": "2026-12-09T07:30:00+11:00", "results": [  # a v1 record without kind counts as general
+            {"model": "opencode/alpha-free", "provider": "opencode", "ran": True, "ok": True, "check": True, "latency_s": 2.0, "error": None}]}
+        hist = [v1, run]
+        bk = rank.by_kind(self.current, None, hist, self.allow, {}, self.rows)
+        self.assertEqual(set(bk), set(rank.KINDS))
+        gen = {e["model"]: e for e in bk["general"]["top"]}
+        self.assertEqual(gen["opencode/alpha-free"]["probe_pass"], "2/2")
+        cod = {e["model"]: e for e in bk["coding"]["top"]}
+        self.assertEqual(cod["opencode/alpha-free"]["probe_pass"], "0/1")
+        self.assertEqual(cod["opencode/bravo-free"]["probe_pass"], "1/1")
+        self.assertEqual(set(bk["general"]["pick_order"]), {"opencode/alpha-free", "opencode/bravo-free"})
+        order = bk["coding"]["pick_order"]
+        self.assertLess(order.index("opencode/bravo-free"), order.index("opencode/alpha-free"))  # alpha failed the coding probe
+        self.assertGreater(gen["opencode/alpha-free"]["score"], cod["opencode/alpha-free"]["score"])
+        self.assertTrue(all(p["model"] in self.allow for k in bk for p in bk[k]["picks"]))  # routable only
+        self.assertEqual(bk, rank.by_kind(self.current, None, hist, self.allow, {}, self.rows))
+        sl = rank.shortlist(rank.score_all(self.current, None, hist, self.allow, {}, self.rows), 5, "2026-12-10T07:00:00+11:00", bk, "2026-12-10T07:40:00+11:00")
+        self.assertEqual(sl["by_kind"]["coding"]["pick_order"], bk["coding"]["pick_order"])
+        self.assertIn("## kind: coding", rank.to_markdown(sl))
+
+    def test_cli_writes_by_kind(self):
+        d = tempfile.mkdtemp(prefix="fwtest-")
+        self.addCleanup(shutil.rmtree, d)
+        rank.main(["--current", os.path.join(FIX, "current.sample.json"), "--changes", os.path.join(FIX, "changes.sample.jsonl"),
+                   "--probes", os.path.join(FIX, "probes.sample.jsonl"), "--allowlist", os.path.join(FIX, "allowlist.sample.json"),
+                   "--policy", os.path.join(FIX, "policy.sample.json"), "--out-dir", d])
+        sl = json.load(open(os.path.join(d, "shortlist.json")))
+        self.assertTrue(sl["ranked_at"])
+        self.assertEqual(set(sl["by_kind"]), set(rank.KINDS))
+        self.assertEqual(sl["by_kind"]["general"]["pick_order"][0], "opencode/alpha-free")
+
+
+class TestRouter(unittest.TestCase):
+    POL = {"freeway": {"enabled": True, "stale_hours": 36}, "free_models": {"opencode": ["opencode/alpha-free", "opencode/bravo-free"],
+                                                                            "groq": ["groq/x"], "private_ok": ["opencode/alpha-free"]}}
+
+    def sl(self, hours=1.0, picks=None):
+        import datetime
+        stamp = (datetime.datetime.now().astimezone() - datetime.timedelta(hours=hours)).isoformat(timespec="seconds")
+        picks = picks if picks is not None else [
+            {"model": "opencode/alpha-free", "provider": "opencode", "score": 0.9, "probe_pass": "7/7"},
+            {"model": "groq/x", "provider": "groq", "score": 0.8, "probe_pass": "1/7"},
+            {"model": "opencode/bravo-free", "provider": "opencode", "score": 0.7, "probe_pass": "0/7"},
+            {"model": "opencode/charlie-free", "provider": "opencode", "score": 0.6, "probe_pass": "7/7"}]
+        return {"ranked_at": stamp, "by_kind": {k: {"pick_order": [p["model"] for p in picks], "picks": picks} for k in rank.KINDS}}
+
+    def test_picks_respect_allowlist_probe_pass_and_order(self):
+        res = router.picks(self.sl(), "coding", self.POL)
+        self.assertEqual([(p["backend"], p["model"]) for p in res["picks"]], [("opencode", "opencode/alpha-free"), ("groq", "groq/x")])
+        self.assertTrue(any("never passed" in r for r in res["reasons"]))      # bravo: 0/7
+        self.assertTrue(any("not allow-listed" in r for r in res["reasons"]))  # charlie
+        self.assertEqual(res, router.picks(self.sl(1.0), "coding", self.POL) | {"reasons": res["reasons"]})
+
+    def test_stale_missing_and_unknown_kind(self):
+        self.assertEqual(router.picks(self.sl(37), "coding", self.POL)["picks"], [])
+        self.assertIn("stale", router.picks(self.sl(37), "coding", self.POL)["reasons"][0])
+        self.assertIn("no shortlist", router.picks(None, "coding", self.POL)["reasons"][0])
+        self.assertIn("not in policy freeway.kinds", router.picks(self.sl(), "security", self.POL)["reasons"][0])
+        self.assertEqual(router.picks(self.sl(), "long_context", self.POL)["kind"], "research")
+        self.assertIsNone(router.age_hours({}))
+
+    def test_for_job_stays_out_unless_public_text_and_unpinned(self):
+        refuse = lambda job, pol, b: None
+        base = {"kind": "coding", "public_text": True}
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "state", "freeway"))
+            with open(os.path.join(d, "state", "freeway", "shortlist.json"), "w") as f:
+                json.dump(self.sl(), f)
+            self.assertIsNone(router.for_job(dict(base, public_text=False), self.POL, d, refuse, {"opencode", "groq"}))
+            self.assertIsNone(router.for_job(base, dict(self.POL, freeway={"enabled": False}), d, refuse, {"opencode", "groq"}))
+            for pin in ("backend", "model", "agent", "studio", "cmd", "fanout"):
+                self.assertIsNone(router.for_job(dict(base, **{pin: "x"}), self.POL, d, refuse, {"opencode", "groq"}), pin)
+            res = router.for_job(base, self.POL, d, refuse, {"opencode", "groq"})
+            self.assertEqual(res["order"], ["opencode", "groq"])
+            self.assertEqual(res["models"], {"opencode": ["opencode/alpha-free"], "groq": ["groq/x"]})
+            res = router.for_job(dict(base, secrets={"K": "v"}), self.POL, d, refuse, {"opencode", "groq"})
+            self.assertEqual(res["order"], []); self.assertIn("--secrets", res["reasons"][0])
+            res = router.for_job(base, self.POL, d, lambda job, pol, b: "private path /x", {"opencode", "groq"})
+            self.assertEqual(res["models"], {}); self.assertIn("refused, private path", res["reasons"][0])
+            res = router.for_job(base, self.POL, d, refuse, {"opencode"})  # no groq adapter
+            self.assertEqual(res["order"], ["opencode"])
 
 
 if __name__ == "__main__":

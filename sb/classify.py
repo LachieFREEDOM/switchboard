@@ -1,14 +1,13 @@
-"""Deterministic task class rules for `sb do`. No model call.
+"""Deterministic task-class rules for `sb do`. No model call.
 
 Rules fire in order: an explicit flag, a known file recipe (transcribe, pdftotext, convert),
-coding, long-context, then research. When every rule abstains, the caller routes the job to
-the free opencode backend and must not call a paid model to classify it.
+coding, long-context, then research. When every rule abstains the caller leaves the backend
+unset: free models are explicit opt-in only (--backend opencode|groq --model <id> --public-text).
 """
 import re
 import shlex
 
 LONG_CHARS = 12000
-FREE_BACKEND = "opencode"
 
 # A path we are willing to put in a shell command: no spaces, quotes, or metacharacters.
 _SAFE_PATH = re.compile(r"^[A-Za-z0-9_./~+-]+$")
@@ -68,9 +67,8 @@ def recipe(prompt):
 def infer(prompt, kind=None, cmd=None, repo=None, backend=None):
     """Pick kind, and a command or backend when a rule says so.
 
-    Explicit kind / --cmd / --repo win. `backend` is filled with the free backend only when the
-    rules abstain and the caller did not already force one. Returns
-    {kind, cmd, backend, reason, abstained}. `cmd` and `backend` are None when the rule does not set them.
+    Explicit kind / --cmd / --repo win. `backend` is never filled with a free backend.
+    Returns {kind, cmd, backend, reason, abstained}. `cmd` and `backend` are None when the rule does not set them.
     """
     prompt = prompt or ""
     if kind:
@@ -89,5 +87,5 @@ def infer(prompt, kind=None, cmd=None, repo=None, backend=None):
         return {"kind": "long_context", "cmd": None, "backend": backend, "reason": "rule:long_context", "abstained": False}
     if RESEARCH_RE.search(prompt):
         return {"kind": "research", "cmd": None, "backend": backend, "reason": "rule:research", "abstained": False}
-    return {"kind": "research", "cmd": None, "backend": backend or FREE_BACKEND,
-            "reason": "rules abstained; free model only", "abstained": True}
+    return {"kind": "research", "cmd": None, "backend": backend,
+            "reason": "rules abstained", "abstained": True}

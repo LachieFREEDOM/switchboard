@@ -197,6 +197,58 @@ def kill_tree(pid, grace=5.0):
             time.sleep(0.1)
 
 
+
+# Free-model guard: no free model is cleared for private data, whatever its provider says about retention.
+# Every free-model job is explicit opt-in public text (--public-text). Secrets and private paths are refused even then.
+FREE_BACKENDS = frozenset(("opencode", "groq"))
+OPENCODE_DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
+PRIVATE_PATH_WORDS = ("notion",)  # plus policy writable_roots.deny and free_models.private_paths
+
+
+def _realpath(value):
+    try:
+        return os.path.realpath(os.path.expanduser(str(value)))
+    except (OSError, ValueError):
+        return str(value)
+
+
+def is_private_path(path, policy=None):
+    """True for a workdir/write-root that holds private data (policy deny lists, or a path naming a private store)."""
+    if not path:
+        return False
+    real = _realpath(path).lower()
+    pol = policy or {}
+    prefixes = [_realpath(p).lower() for p in (pol.get("writable_roots") or {}).get("deny", [])]
+    prefixes += [_realpath(p).lower() for p in (pol.get("free_models") or {}).get("private_paths", [])]
+    for prefix in prefixes:
+        if real == prefix or real.startswith(prefix.rstrip("/") + "/"):
+            return True
+    return any(word in real for word in PRIVATE_PATH_WORDS)
+
+
+def free_model_refusal(job, policy, backend):
+    """Reason a free-model job must be refused, or None. Free models are public-text only; private paths and
+    injected secrets are never allowed, even with --public-text."""
+    free = policy.get("free_models") or {}
+    model = job.get("model") or (policy.get("models") or {}).get(backend)
+    if backend == "opencode" and not model:
+        model = OPENCODE_DEFAULT_MODEL
+    if backend == "groq" and not model:
+        model = (policy.get("groq") or {}).get("default_model")
+    allowed = free.get(backend) or []
+    if allowed and model not in allowed:
+        return f"{backend} model {model} is not an allowlisted free model (policy free_models.{backend})"
+    if job.get("secrets"):
+        return "free models are public-text only; --secrets is not allowed"
+    if not job.get("public_text"):
+        return "free models are public-text only; pass --public-text to confirm the work is not private"
+    for path in (job.get("workdir"), job.get("delivery_workdir"), job.get("apply_target"),
+                 *(job.get("writable_roots") or [])):
+        if is_private_path(path, policy):
+            return f"free models cannot run on private path {path} (--public-text does not override this)"
+    return None
+
+
 class Adapter:
     """Base class for a provider (see sb/providers.py for the interface)."""
     name = "base"
@@ -699,6 +751,12 @@ class OpenCode(Adapter):
             return None, tokens or None, err
         return (text, tokens or None, None) if text else (None, tokens or None, "opencode wrote no text")
 
+    def run(self, job, wrapped, wrapped_path, policy, timeout_s, logdir):
+        reason = free_model_refusal(job, policy, "opencode")
+        if reason:
+            return {"ok": False, "timeout": False, "rc": None, "text": None, "tokens": None, "detail": reason, "raw": reason}
+        return super().run(job, wrapped, wrapped_path, policy, timeout_s, logdir)
+
 
 class Script(Adapter):
     """Deterministic, no-AI path for file jobs: runs the --cmd given at submit (bash -c) in workdir."""
@@ -888,6 +946,9 @@ class Groq(Adapter):
         model = self.model(job, policy)
         allowed = set((policy.get("free_models") or {}).get("groq", []))
         fail = lambda d, rc=None: {"ok": False, "timeout": False, "rc": rc, "text": None, "tokens": None, "detail": d, "raw": d}
+        reason = free_model_refusal(job, policy, "groq")
+        if reason:
+            return fail(reason)
         if allowed and model not in allowed:
             return fail(f"groq model {model} not in policy free_models.groq")
         try:
@@ -901,6 +962,8 @@ class Groq(Adapter):
             ap = ap if os.path.isabs(ap) else os.path.join(job["workdir"], ap)
             if not os.path.isfile(ap):
                 return fail(f"whisper: first prompt line must be an audio file path; not found: {ap}")
+            if is_private_path(ap, policy):
+                return fail(f"free models cannot run on private path {ap} (--public-text does not override this)")
             bnd = "sb" + os.urandom(8).hex()
             parts = [f'--{bnd}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{model}\r\n'.encode(),
                      f'--{bnd}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n'.encode(),

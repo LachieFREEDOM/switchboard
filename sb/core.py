@@ -14,6 +14,25 @@ from . import completion as CP
 from . import delivery
 from . import heartbeat as HB
 
+
+def _load_freeway():
+    """Freeway router (pure stdlib, no network). Import from sys.path, else from the freeway/ folder beside the real sb/
+    package (a test root that symlinks sb/ only). None if missing: Freeway then stays out and route() says why."""
+    try:
+        from freeway import router
+        return router
+    except ImportError:
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "freeway", "router.py")
+        if not os.path.exists(path):
+            return None
+        spec = importlib.util.spec_from_file_location("freeway_router", path)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        return mod
+
+
+FW = _load_freeway()  # Freeway: per-kind free-model picks for --public-text jobs (policy freeway.enabled)
+
 from .paths import default_root, config_file
 ROOT = default_root()
 KINDS = ("coding", "research", "long_context", "file", "security")
@@ -428,9 +447,22 @@ def route(meta, policy, ledger, now=None, check_auth=True, allowed=None):
     """Ordered list of (backend, skip_reason_or_None), optionally limited to allowed backends."""
     chain = [meta["backend"]] if meta.get("backend") else (
         ["studio_claude", "studio_codex"] if meta.get("studio") else list(policy["routes"][meta["kind"]]))
+    # Freeway (10 Dec 2026): a --public-text job with nothing pinned may try the shortlist's free picks for its kind
+    # first, then its normal route. for_job() returns None whenever Freeway must stay out; every private-data guard
+    # (secrets, private workdir/write-roots, allow-list) is re-checked there through B.free_model_refusal.
+    fw = None
+    if allowed is None and FW is not None:
+        fw = FW.for_job(meta, policy, os.path.dirname(ledger.dir), B.free_model_refusal, B.FREE_BACKENDS)
+    elif allowed is None and meta.get("public_text") and (policy.get("freeway") or {}).get("enabled"):
+        fw = {"models": {}, "order": [], "picks": [], "reasons": ["Freeway: router module missing; free models skipped"]}
+    free_now = set()
+    if fw is not None:
+        meta["freeway"] = {k: fw[k] for k in ("models", "order", "reasons", "picks")}
+        free_now = set(fw["order"])
+        chain = list(fw["order"]) + [b for b in chain if b not in free_now]
     out = []
     for b in chain:
-        if (allowed is not None and b not in allowed) or (b in PINNED_ONLY and meta.get("backend") != b):
+        if (allowed is not None and b not in allowed) or (b in PINNED_ONLY and meta.get("backend") != b and b not in free_now):
             continue
         blk = ledger.blocked(b, now)
         if blk and blk.get("kind") == "disabled":
@@ -464,7 +496,15 @@ def route(meta, policy, ledger, now=None, check_auth=True, allowed=None):
         from . import scorecard as SC
         out = SC.reorder(out, meta, policy, ledger, os.path.dirname(ledger.dir), now)
     from . import pools
-    return pools.reorder(out, meta, policy, ledger, meta.get("prompt", ""))[0]
+    return freeway_front(pools.reorder(out, meta, policy, ledger, meta.get("prompt", ""))[0], meta)
+
+
+def freeway_front(order, meta):
+    """Keep Freeway's free picks ahead of the subscription route, in pick order, after any pool/scorecard reordering."""
+    pos = {b: i for i, b in enumerate((meta.get("freeway") or {}).get("order") or [])}
+    if not pos:
+        return order
+    return sorted([e for e in order if e[0] in pos], key=lambda e: pos[e[0]]) + [e for e in order if e[0] not in pos]
 
 
 class Worker:
@@ -765,6 +805,8 @@ class Worker:
             if forced:
                 st._finish(meta, "failed", "\n".join(failures)); return "failed"
         todo = list(pl["order"])  # May append one subscription retry for a pinned backend.
+        fw_models = {b: list(ms) for b, ms in ((meta.get("freeway") or {}).get("models") or {}).items()}  # Freeway picks
+        fw_cfg = FW.settings(pol) if FW is not None else {}; free_tries = 0
         sw = pol.get("slot_wait") or {}
         wait_s = max(0, float(sw.get("first_choice_max_s", 60)))
         spread = sw.get("enabled", True)
@@ -791,6 +833,12 @@ class Worker:
             meta.setdefault("slot_picks", []).append({"backend": backend, "rank": rank, "first_choice": cands[0],
                                                       "waited_s": waited, "wait_limit_s": wait_s})
             crashed = False
+            free_pick = None; run_s = minutes * 60
+            if fw_models:  # Freeway: a free attempt uses the next pick for that backend and a shorter deadline
+                if backend in B.FREE_BACKENDS and fw_models.get(backend):
+                    free_pick = fw_models[backend].pop(0); free_tries += 1
+                    run_s = min(minutes, int(fw_cfg["attempt_timeout_minutes"])) * 60
+                meta["model"] = free_pick  # the job had no --model (Freeway never touches pinned jobs)
             try:
                 if st.read(meta["id"]).get("cancel_requested"):
                     st._finish(meta, "cancelled", "Cancelled.")
@@ -805,7 +853,7 @@ class Worker:
                 st.write(meta)
                 L.record(backend, "start", meta["id"], kind=meta["kind"])
                 try:
-                    r = self.adapters[backend].run(meta, wrapped, wpath, pol, minutes * 60, meta["logdir"])
+                    r = self.adapters[backend].run(meta, wrapped, wpath, pol, run_s, meta["logdir"])
                 except Exception as e:  # adapter bug or network error -> fallback
                     crashed = True
                     r = {"ok": False, "timeout": False, "rc": None, "text": None, "tokens": None,
@@ -815,8 +863,17 @@ class Worker:
                     self.busy[backend] -= 1
             r = JS.safe_result(r)
             secs = round(time.time() - t0, 1)
+            if free_pick and r["ok"]:  # Freeway: a free reply counts only with SB-STATUS COMPLETE; else next option
+                fstatus, flabel, _ = CP.verdict(r.get("text") or "")
+                if fstatus != "done":
+                    # Model text stays out of the failure detail so it cannot trip the quota/auth/ToS classifiers.
+                    r = dict(r, ok=False, timeout=False, raw="", text=None,
+                             detail=f"freeway: free reply not verified (SB-STATUS {flabel or 'missing'})")
             meta["attempts"].append({"backend": backend, "ok": r["ok"], "seconds": secs, "rc": r.get("rc"),
-                                     "tokens": r.get("tokens"), "detail": (r.get("detail") or "")[:300]})
+                                     "tokens": r.get("tokens"), "detail": (r.get("detail") or "")[:300],
+                                     **({"model": free_pick, "freeway": True} if free_pick else {})})
+            if free_pick and r["ok"]:
+                meta["freeway_used"] = free_pick
             if r["ok"]:
                 L.record(backend, "ok", meta["id"], seconds=secs, tokens=r.get("tokens"))
                 L.clear(backend)
@@ -882,7 +939,12 @@ class Worker:
                     DL.alert(self.root, "DISABLED", meta["id"], f"backend {backend} returned a ToS/eligibility error; routing to it stopped")
             L.record(backend, kind if kind != "error" else "fail", meta["id"], seconds=secs, tokens=r.get("tokens"),
                      detail=(r.get("detail") or "")[:300])
-            failures.append(f"- {backend}: {kind} after {secs}s ({(r.get('detail') or '').strip()[:200]})")
+            failures.append(f"- {backend}{' ' + free_pick if free_pick else ''}: {kind} after {secs}s ({(r.get('detail') or '').strip()[:200]})")
+            if free_pick:  # Freeway: next free pick (within max_free_attempts), then the normal route
+                if free_tries >= int(fw_cfg["max_free_attempts"]):
+                    todo = [e for e in todo if e[0] not in fw_models]
+                elif fw_models.get(backend):
+                    todo.insert(sum(1 for b, _ in todo if b in fw_models), (backend, None))
             spread = rel.get("max_turns_fallback", True)
             wait_s = max(0, float(sw.get("after_failure_max_s", 0))) if spread else 0
             meta.pop("attempt_started", None)

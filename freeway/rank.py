@@ -13,6 +13,9 @@ The shortlist is for jobs already pinned to free with public text only. It never
 hand-pinned jobs, and a ZDR or no-training tier never clears private data. pick_order puts the best OpenCode
 model first (default provider), then the best Groq model (secondary), then the rest by rank.
 
+by_kind ranks the same models once per job kind (coding, research, file) using that kind's probe records, so the
+router can pick the best free model for the kind of job in hand. Same weights, same tie-break.
+
 Usage: rank.py --current CURRENT_JSON [--changes changes.jsonl] [--probes probes.jsonl] [--allowlist FILE]
                [--context context.json] [--policy free_data_policy.json] [--out-dir DIR] [--top 5]
 """
@@ -26,6 +29,7 @@ PROVIDER_OF_SOURCE = {"opencode_cli": "opencode", "opencode_zen_api": "opencode"
                       "venice_free": "venice", "chutes_free": "chutes", "groq_free": "groq"}
 SKIP_SOURCES = {"opencode_zen_docs"}  # display names from the docs table, same models as the opencode id lists
 PICK_PROVIDERS = ("opencode", "groq")
+KINDS = ("general", "coding", "research", "file")  # probe kinds; the switchboard maps long_context -> research
 
 
 def load_candidates(current):
@@ -65,15 +69,16 @@ def availability(current, changes=None, window=WINDOW):
     return {m: (n, window) for m, n in seen.items()}
 
 
-def probe_stats(history, today, window=WINDOW):
-    """{model_id: (runs, passes, median latency of passes or None)} over the last `window` nights."""
+def probe_stats(history, today, window=WINDOW, kind="general"):
+    """{model_id: (runs, passes, median latency of passes or None)} over the last `window` nights, for one probe
+    kind. Records without a kind come from the v1 probe and count as general."""
     start = today - datetime.timedelta(days=window - 1)
     acc = {}
     for run in history:
         if not start <= _date(run["run_at"]) <= today:
             continue
         for r in run.get("results", []):
-            if not r.get("ran"):
+            if not r.get("ran") or r.get("kind", "general") != kind:
                 continue
             a = acc.setdefault(r["model"], [0, 0, []])
             a[0] += 1
@@ -102,10 +107,10 @@ def latency_score(sec):
     return 0.0 if sec is None else 10.0 / (10.0 + sec)  # 10 s scores 0.5
 
 
-def score_all(current, changes=None, probes=(), allow=(), context=None, rows=(), window=WINDOW):
+def score_all(current, changes=None, probes=(), allow=(), context=None, rows=(), window=WINDOW, kind="general"):
     cands = load_candidates(current)
     avail = availability(current, changes, window)
-    stats = probe_stats(probes, _date(current["fetched_at"]), window)
+    stats = probe_stats(probes, _date(current["fetched_at"]), window, kind)
     context = context or {}
     out = []
     for m, c in cands.items():
@@ -134,15 +139,32 @@ def pick_order(entries):
     return [e["model"] for e in first + [e for e in routable if e not in first]]
 
 
-def shortlist(scored, top=5, generated_at=None):
+def by_kind(current, changes=None, probes=(), allow=(), context=None, rows=(), window=WINDOW, top=5):
+    """{kind: {"top": entries, "pick_order": ids, "picks": routable entries in pick order}} across all tiers. The
+    tier is public-text information only, so a kind's picks are ordered by score, OpenCode first, Groq second."""
+    out = {}
+    for k in KINDS:
+        scored = score_all(current, changes, probes, allow, context, rows, window, k)
+        order = pick_order(scored)
+        by_id = {e["model"]: e for e in scored}
+        out[k] = {"probe": PROBE_IDS.get(k), "top": scored[:top], "pick_order": order,
+                  "picks": [{kk: by_id[m][kk] for kk in ("model", "provider", "tier", "score", "probe_pass", "latency_s")}
+                            for m in order]}
+    return out
+
+
+PROBE_IDS = {"general": "add-17-25-v1", "coding": "py-len-v1", "research": "passage-count-v1", "file": "json-echo-v1"}
+
+
+def shortlist(scored, top=5, generated_at=None, kinds=None, ranked_at=None):
     tiers = {}
     for t in policy.TIERS:
         es = [e for e in scored if e["tier"] == t]
         tiers[t] = {"top": es[:top], "pick_order": pick_order(es)}
-    return {"generated_at": generated_at, "weights": WEIGHTS, "window_nights": WINDOW,
+    return {"generated_at": generated_at, "ranked_at": ranked_at, "weights": WEIGHTS, "window_nights": WINDOW,
             "rules": "Public text only; only for jobs already pinned to free; never paid-key or hand-pinned jobs; "
                      "ZDR/no-training never clears private data; allow-list gates routing.",
-            "tiers": tiers, "top_overall": scored[:10]}
+            "tiers": tiers, "top_overall": scored[:10], "by_kind": kinds or {}}
 
 
 def to_markdown(sl):
@@ -162,6 +184,9 @@ def to_markdown(sl):
                          f"{e['probe_pass']} | {e['latency_s'] if e['latency_s'] is not None else '-'} | "
                          f"{e['context_length'] or '-'} | {'yes' if e['routable'] else 'no'} |")
         lines.append("")
+    for k, d in (sl.get("by_kind") or {}).items():
+        lines += [f"## kind: {k}", "", f"Probe `{d.get('probe')}`. Pick order (routable only): "
+                  + (", ".join(d["pick_order"]) or "none"), ""]
     return "\n".join(lines)
 
 
@@ -187,7 +212,9 @@ def main(argv=None):
     allow = load_allowlist(json.load(open(a.allowlist))) if a.allowlist else set()
     context = json.load(open(a.context)) if a.context else {}
     scored = score_all(current, changes, probes, allow, context, policy.load(a.policy))
-    sl = shortlist(scored, a.top, current.get("fetched_at"))
+    kinds = by_kind(current, changes, probes, allow, context, policy.load(a.policy), top=a.top)
+    sl = shortlist(scored, a.top, current.get("fetched_at"), kinds,
+                   datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
     os.makedirs(a.out_dir, exist_ok=True)
     with open(os.path.join(a.out_dir, "shortlist.json"), "w") as f:
         json.dump(sl, f, indent=1)

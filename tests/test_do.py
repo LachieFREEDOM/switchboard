@@ -16,7 +16,7 @@ class TestInfer(unittest.TestCase):
         self.assertEqual(infer("summarize the entire paper on routing")["kind"], "long_context")
         ab = infer("reply OK")
         self.assertTrue(ab["abstained"])
-        self.assertEqual(ab["backend"], "opencode")
+        self.assertIsNone(ab["backend"])  # free models are explicit opt-in only
         self.assertEqual(ab["kind"], "research")
 
     def test_flags_win_and_recipes_are_scripts(self):
@@ -71,12 +71,12 @@ class TestDoCli(unittest.TestCase):
             rc = self.cli.main(list(argv))
         return rc, out.getvalue().strip(), err.getvalue().strip()
 
-    def test_do_abstain_pins_free_model_and_get_alias(self):
+    def test_do_abstain_does_not_pin_a_free_model_and_get_alias(self):
         rc, jid, err = self.run_cli("do", "reply OK", "--from", "test")
         self.assertEqual(rc, 0, err)
         m = self.C.Store(self.root).read(jid)
-        self.assertEqual(m["backend"], "opencode")
-        self.assertEqual(m["model"], "opencode/deepseek-v4.1-flash-free")
+        self.assertIsNone(m["backend"])
+        self.assertIsNone(m["model"])
         self.assertTrue(m["inferred"]["abstained"])
         self.assertEqual(m["kind"], "research")
         m["status"] = "done"

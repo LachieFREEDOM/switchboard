@@ -62,6 +62,13 @@ def _submit(a, st):
     if a.model and (a.backend == "groq"):
         if a.model not in set(pol.get("free_models", {}).get("groq", [])):
             print(f"refused: groq model {a.model} is not in policy free_models.groq", file=sys.stderr); return 2
+    if a.backend in B.FREE_BACKENDS:
+        probe = {"backend": a.backend, "model": a.model, "workdir": a.workdir,
+                 "writable_roots": list(getattr(a, "write_roots", None) or []),
+                 "secrets": getattr(a, "secrets", None), "public_text": getattr(a, "public_text", False)}
+        reason = B.free_model_refusal(probe, pol, a.backend)
+        if reason:
+            print(f"refused: {reason}", file=sys.stderr); return 2
     if a.prompt_file:
         prompt = open(a.prompt_file).read()
     elif a.prompt is not None:
@@ -96,6 +103,8 @@ def _submit(a, st):
         extra["promise"] = pid  # FX7: an external watcher can close this promise when the job ends COMPLETE
     if getattr(a, "no_fallback", False):
         extra["no_fallback"] = True
+    if getattr(a, "public_text", False):
+        extra["public_text"] = True
     if getattr(a, "priority", None):
         extra["priority"] = a.priority  # fix 4: queue order (operator-facing work ahead of routine jobs)
     if getattr(a, "inferred", None):
@@ -167,24 +176,19 @@ def _read_prompt_args(a):
 
 
 def _prepare_do(a):
-    """Fill kind/cmd/backend from the deterministic rules. A free model is set only when they abstain."""
+    """Fill kind/cmd/backend from the deterministic rules. A free model is never set here."""
     prompt = _read_prompt_args(a)
     inf = infer(prompt, kind=a.kind, cmd=a.cmd, repo=a.repo, backend=a.backend)
     a.kind = inf["kind"]
     forced_backend = a.backend
     if not a.cmd and inf["cmd"]:
         a.cmd = inf["cmd"]
-    if not a.backend and inf["backend"]:
+    if not a.backend and inf["backend"] and inf["backend"] not in B.FREE_BACKENDS:
         a.backend = inf["backend"]
-    if inf["abstained"] and not a.model:
-        ids = (load_policy().get("free_models") or {}).get("opencode") or []
-        if ids:
-            a.model = ids[0]
-    # Fan-out picks its own backends. A free-model pin from an abstention would block that.
+    # Free models are explicit opt-in only: --backend opencode|groq --model <id> --public-text, or Freeway.
+    # Fan-out picks its own backends.
     if getattr(a, "fanout", None) and not forced_backend:
         a.backend = None
-        if inf["abstained"]:
-            a.model = None
     a.prompt = prompt
     a.prompt_file = None
     a.inferred = {"kind": inf["kind"], "reason": inf["reason"], "abstained": inf["abstained"] and not getattr(a, "fanout", None)}
@@ -228,6 +232,29 @@ def worker_bws_token():
     except (OSError, ValueError, KeyError, TypeError) as e:
         return f"no (worker environ unreadable: {type(e).__name__})"
     return "yes" if any(x.startswith(b"BWS_ACCESS_TOKEN=") and len(x) > 17 for x in env) else "no"
+
+
+def show_freeway(pol, as_json=False):
+    """`sb freeway`: shortlist file, age, and the per-kind picks the router would offer right now."""
+    from freeway import router as FW
+    cfg = FW.settings(pol)
+    path = cfg["shortlist"] if os.path.isabs(cfg["shortlist"]) else os.path.join(ROOT, cfg["shortlist"])
+    sl = FW.load_shortlist(path)
+    age = FW.age_hours(sl)
+    kinds = {k: FW.picks(sl, k, pol) for k in cfg["kinds"]}
+    if as_json:
+        print(json.dumps({"enabled": cfg["enabled"], "shortlist": path, "age_hours": age, "stale_hours": cfg["stale_hours"],
+                          "ranked_at": (sl or {}).get("ranked_at"), "kinds": kinds}, indent=1)); return
+    print(f"freeway routing: {'ON' if cfg['enabled'] else 'off'} (policy freeway.enabled)")
+    print(f"shortlist: {path} " + ("MISSING" if sl is None else f"ranked {(sl or {}).get('ranked_at')} "
+          f"({'?' if age is None else round(age, 1)} h old, stale after {cfg['stale_hours']} h)"))
+    for k, res in kinds.items():
+        line = ", ".join(f"{p['backend']} {p['model']} ({p['score']}, probe {p['probe_pass']})" for p in res["picks"]) or "none"
+        print(f"  {k:<13} -> {line}")
+        if not res["picks"]:
+            for why in res["reasons"]:
+                print(f"      {why}")
+    print("rules: --public-text jobs only; never --secrets, private paths, pinned backend/model, agent/studio/script jobs.")
 
 
 def show_registry(type_=None):
@@ -294,6 +321,8 @@ def add_job_flags(p, kind_required):
     p.add_argument("--write-roots", nargs="+", metavar="DIR", help="declared writable roots for file/coding jobs")
     p.add_argument("--repo", help="git remote URL; enables Cursor cloud agent for coding")
     p.add_argument("--ref", help="branch/commit for --repo")
+    p.add_argument("--public-text", action="store_true",
+                   help="confirm the job holds no private data; required for every free-model job and for Freeway routing")
     p.add_argument("--secrets", help="comma-separated BSM key names from policy secrets.injectable")
     p.add_argument("--cmd", help="file jobs: deterministic shell command tried first (no AI)")
     p.add_argument("--backend", help="pin the first backend (pinned_fallback allows one retry on turn limit, timeout or crash)")
@@ -366,6 +395,10 @@ def main(argv=None):
     r.add_argument("--kind", required=True, choices=KINDS); r.add_argument("--prompt-file"); r.add_argument("--prompt")
     r.add_argument("--repo"); r.add_argument("--cmd"); r.add_argument("--studio", action="store_true"); r.add_argument("--agent")
     r.add_argument("--backend"); r.add_argument("--no-agents", action="store_true"); r.add_argument("--json", action="store_true")
+    r.add_argument("--public-text", action="store_true", help="preview the Freeway free-model pick for a public-text job")
+    r.add_argument("--workdir", help="working directory the job would use (private paths refuse free models)")
+    fw = sp.add_parser("freeway", help="Freeway: current free-model shortlist per job kind, age, and routing flag")
+    fw.add_argument("--json", action="store_true")
     add_complete(sp.add_parser("complete", help="finish an agent job with the reply"))
     vf = sp.add_parser("verify", help="owner verification: move an unverified job to its checked status (logged)")
     vf.add_argument("id"); vf.add_argument("--status", required=True, choices=sorted(Store.VERIFY_LABELS))
@@ -484,7 +517,7 @@ def main(argv=None):
     if a.action == "route":
         prompt = open(a.prompt_file).read() if a.prompt_file else (a.prompt or "")
         meta = {"kind": a.kind, "repo": a.repo, "cmd": a.cmd, "studio": a.studio, "agent": a.agent, "backend": a.backend,
-                "no_agents": a.no_agents}
+                "no_agents": a.no_agents, "public_text": a.public_text, "workdir": a.workdir}
         if not prompt and not a.repo and not a.cmd:  # legacy availability view
             meta.update({"repo": "x", "cmd": "x"})
         pl = CAP.plan(meta, prompt, pol, st.ledger, route, ROOT)
@@ -496,6 +529,9 @@ def main(argv=None):
             print(f"  reason: {r_}")
         if pl["agent"]:
             print(f"  (agent jobs build a agent-message/1 envelope; sent only if agents.send_enabled)")
+        fwp = (meta.get("freeway") or {}).get("picks") or []
+        print("FREEWAY: " + (", ".join(f"{p['backend']} {p['model']}" for p in fwp) if fwp else
+                             ("no free pick" if meta.get("freeway") else "off (needs --public-text, nothing pinned, policy freeway.enabled)")))
         print("FALLBACK ORDER:")
         for b, why in pl["order"]:
             caps = ", ".join(c["name"] for c in pl["caps"].get(b, [])) if not why else ""
@@ -505,6 +541,8 @@ def main(argv=None):
         for sgg in pl["suggestions"]:
             print(f"  note: {sgg}")
         return 0
+    if a.action == "freeway":
+        show_freeway(pol, a.json); return 0
     if a.action == "registry":
         show_registry(a.type); return 0
     if a.action == "complete":

@@ -17,7 +17,7 @@ reachable over SSH). Private configuration, job history and the peer-agent consu
 
 - **Callers:** any agent or script that can run a shell command can submit jobs with `sb submit` and read results with `sb result`.
 - **Backends:** the flat-rate CLIs above; each one must be installed and signed in on the host before the router will pick it.
-- **Tested on:** Debian GNU/Linux 13 (Linux 6.12, x86_64) with Python 3.13.5; 302 tests pass.
+- **Tested on:** Debian GNU/Linux 13 (Linux 6.12, x86_64) with Python 3.13.5; 330 tests pass.
 - **In use:** in daily use behind a Grok Bot agent fleet, with an OpenClaw agent on a Mac reached over SSH.
 
 ## Why
@@ -81,7 +81,7 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `sb/inline.py` | `sb-inline`: write the same job records for work an operator chose to run outside the queue |
 | `sb/studio.py` | optional second-host runners (Claude Code and Codex over SSH, disabled by default) |
 | `guards/`, `tools/` | capacity probe guard, weekly report, route replay, job audit, free-model watcher |
-| `freeway/` | ranks free models by data-policy tier for jobs already pinned to free with public text; ranks only, never routes (see `freeway/README.md`) |
+| `freeway/` | probes and ranks free models per job kind every night and routes `--public-text` jobs to the best one, falling back to subscriptions (see `freeway/README.md`) |
 
 ## Backends
 
@@ -93,20 +93,24 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `cursor_cli` | Grok Build agent CLI (`cursor-agent`, formerly Cursor) | yes (coding fallback) |
 | `cursor_cloud` | Grok Build cloud agents (formerly Cursor cloud agents) for jobs with `--repo`. No API key on the host: the job stops at `awaiting_dispatch` with a launch spec, and a coordinating agent launches it with its own cloud-agent tool | yes, only with `--repo` |
 | `agy` | Antigravity CLI (Gemini, long context) | yes (long context, research) |
-| `opencode` | OpenCode with a free model from an allow-list; never a paid key | last-resort fallback for coding and file jobs |
+| `opencode` | OpenCode with a free model from an allow-list; never a paid key | only for `--public-text` jobs: Freeway's pick or `--backend opencode` |
 | `script` | a plain command (`--cmd`), no AI | first choice for `file` jobs that carry a command |
-| `groq` | Groq free tier over HTTP, single shot, with a rate limiter | never; `--backend groq` only |
+| `groq` | Groq free tier over HTTP, single shot, with a rate limiter | only for `--public-text` jobs: Freeway's pick or `--backend groq` |
 | `studio_claude`, `studio_codex` | the same CLIs on a second host over SSH | only with `--studio`, and disabled until you enable them |
 
 Default routes (`policy.example.json`):
 
 | kind | order |
 |---|---|
-| `coding` | cursor_cloud (only with `--repo`) → codex → claude → grok → cursor_cli → agy → opencode |
+| `coding` | cursor_cloud (only with `--repo`) → codex → claude → grok → cursor_cli → agy |
 | `research` | codex → claude → grok → agy |
 | `long_context` | agy → claude → codex → grok |
-| `file` | script → codex → claude → grok → opencode |
+| `file` | script → codex → claude → grok |
 | `security` | codex only, in a read-only sandbox |
+
+Free models are never in these routes. A job reaches one only when it is marked `--public-text`: either pinned by hand
+or picked by Freeway, which puts the best free model for the job's kind ahead of the route above (see
+[Freeway](#freeway)).
 
 A backend is skipped when it is not installed, not signed in (read-only status probe, cached), blocked in the capacity
 ledger after a quota/auth error, or over its daily job cap. `--backend X` pins one backend. Grok Build (formerly Cursor) and
@@ -238,9 +242,14 @@ variables: `SB_ROOT` (default: the checkout), `SB_WORKSPACE` (default `/workspac
 
 ## Freeway
 
-`freeway/` answers one question: which free model should a job get when it is already pinned to free and carries
-public text only? It ranks free models by what each provider's own public docs say about data retention and
-training, then by a fixed-answer probe and recent stability. Version 1 ranks only; nothing in it routes a job.
+`freeway/` keeps the switchboard's view of free models current and routes public-text jobs to them. Every night
+`tools/freeway_nightly.py` probes each free model with one fixed public prompt per job kind (general, coding, research,
+file), checks each reply with a regex, and ranks the models into a shortlist with a per-kind pick order. When `sb` gets
+a job marked `--public-text` with no backend or model pinned, it tries the best free model for that kind, then the next
+free pick, then the job's normal subscription route. A free failure, timeout, turn limit or a reply without
+`SB-STATUS: COMPLETE` falls through automatically, and a shortlist older than 36 hours means no free attempt.
+
+Ranking starts from what each provider's own public docs say about data retention and training:
 
 | tier | meaning |
 |---|---|
@@ -249,9 +258,22 @@ training, then by a fixed-answer probe and recent stability. Version 1 ranks onl
 | `non_private` | anything else: logged, used for training, unclear, or not stated |
 
 Every tier row carries the provider's doc URL and a short verbatim quote, and a weekly check fails when that quote
-disappears, so a person re-reads the doc before the tier is trusted again. A `zdr` or `no_training` tier never
-clears private data for a free model. No AI runs in the nightly path: the probe is a regex, the ranker is
-arithmetic. See [`freeway/README.md`](freeway/README.md) for the hard rules, data flow and commands.
+disappears, so a person re-reads the doc before the tier is trusted again. The score then adds the per-kind probe,
+recent availability, latency, context length and the allow-list, with ties broken on model id.
+
+The hard rules:
+
+- public text only, and private data never goes to a free model: `--secrets`, Notion work and private workdirs or
+  write roots are refused even with `--public-text`;
+- paid-key and hand-pinned jobs are never touched;
+- a `zdr` or `no_training` tier never clears private data for a free model;
+- OpenCode first, Groq second;
+- only allow-listed models are routable;
+- no AI in the nightly path: the probe is a regex, the ranker is arithmetic.
+
+Routing is off until `freeway.enabled` is `true` in `policy.json`; setting it back to `false` restores the previous
+routing exactly. `sb freeway` shows the shortlist and its age, and `sb route --public-text ...` shows the pick and why.
+See [`freeway/README.md`](freeway/README.md) for the data flow, eligibility checks and commands.
 
 ## Kits
 

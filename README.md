@@ -246,13 +246,13 @@ arithmetic. See [`freeway/README.md`](freeway/README.md) for the hard rules, dat
 
 ## Kits
 
-Two small, standalone companions live under `kits/`. Each is standard library only, has its own README, licence and
-tests, and speaks the same `SB-STATUS` contract as the router; copy the directory out if you want it on its own.
+Two small, standalone companions now live in their own repos. Each is standard library only, has its own README,
+licence and tests, and speaks the same `SB-STATUS` contract as the router.
 
 | kit | what it is |
 |---|---|
-| [`kits/contracts/`](kits/contracts/README.md) | the three contracts that keep a fleet honest: a status line that must be present, a lessons register that reopens on recurrence, and an append-only promise ledger |
-| [`kits/pulse/`](kits/pulse/README.md) | a heartbeat for declared schedules and promises: checks for a successful receipt per item, flags overdue or missing ones, dedupes relays over a 4h window, pluggable notifiers |
+| [contracts](https://github.com/LachieFREEDOM/contracts) | the three contracts that keep a fleet honest: a status line that must be present, a lessons register that reopens on recurrence, and an append-only promise ledger |
+| [pulse](https://github.com/LachieFREEDOM/pulse) | a heartbeat for declared schedules and promises: checks for a successful receipt per item, flags overdue or missing ones, dedupes relays over a 4h window, pluggable notifiers |
 
 ## What is not included
 

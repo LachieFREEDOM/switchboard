@@ -5,7 +5,7 @@ comes back later for the result. The switchboard queues the job, picks a backend
 already pay for (Codex, Claude Code, Grok Build, Cursor, Antigravity, OpenCode), falls through to the next one when a
 backend is out of capacity or fails, and ends every job with a status that was checked, not assumed.
 
-Author: **Lachie James** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
+Author: **LachieFREEDOM** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
 
 This is a cleaned copy of the router I run for my own agent fleet (Grok Bot agents on one host, with a second host
 reachable over SSH). Private configuration, job history and the peer-agent consumer scripts are not included; see
@@ -265,4 +265,4 @@ licence and tests, and speaks the same `SB-STATUS` contract as the router.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). © 2026 Lachie James.
+MIT, see [LICENSE](LICENSE). © 2026 LachieFREEDOM.

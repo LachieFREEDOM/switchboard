@@ -1,8 +1,10 @@
 # switchboard
 
+> Built for and running in production behind my Grok Bot agent fleet.
+
 A subscription-first job router for agent fleets. An agent submits a task with one short command, goes away, and
 comes back later for the result. The switchboard queues the job, picks a backend from the flat-rate CLIs you
-already pay for (Codex, Claude Code, Grok Build, Cursor, Antigravity, OpenCode), falls through to the next one when a
+already pay for (Codex, Claude Code, Grok Build (formerly Cursor), Antigravity, OpenCode), falls through to the next one when a
 backend is out of capacity or fails, and ends every job with a status that was checked, not assumed.
 
 Author: **LachieFREEDOM** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
@@ -81,8 +83,8 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `codex` | OpenAI Codex CLI on a ChatGPT subscription login (an API-key login is refused) | yes |
 | `claude` | Claude Code CLI on a Claude subscription login | yes |
 | `grok` | **Grok Build** CLI (`grok --prompt-file ... --output-format streaming-json`), subscription login, medium reasoning effort | yes |
-| `cursor_cli` | Cursor agent CLI | yes (coding fallback) |
-| `cursor_cloud` | Cursor cloud agents for jobs with `--repo`. No API key on the host: the job stops at `awaiting_dispatch` with a launch spec, and a coordinating agent launches it with its own cloud-agent tool | yes, only with `--repo` |
+| `cursor_cli` | Grok Build agent CLI (`cursor-agent`, formerly Cursor) | yes (coding fallback) |
+| `cursor_cloud` | Grok Build cloud agents (formerly Cursor cloud agents) for jobs with `--repo`. No API key on the host: the job stops at `awaiting_dispatch` with a launch spec, and a coordinating agent launches it with its own cloud-agent tool | yes, only with `--repo` |
 | `agy` | Antigravity CLI (Gemini, long context) | yes (long context, research) |
 | `opencode` | OpenCode with a free model from an allow-list; never a paid key | last-resort fallback for coding and file jobs |
 | `script` | a plain command (`--cmd`), no AI | first choice for `file` jobs that carry a command |
@@ -100,8 +102,8 @@ Default routes (`policy.example.json`):
 | `security` | codex only, in a read-only sandbox |
 
 A backend is skipped when it is not installed, not signed in (read-only status probe, cached), blocked in the capacity
-ledger after a quota/auth error, or over its daily job cap. `--backend X` pins one backend. Cursor, Grok Build and the
-coordinating Grok Bot share one X plan in my setup, so `sb/pools.py` treats `grok`, `cursor_cli` and `cursor_cloud` as a
+ledger after a quota/auth error, or over its daily job cap. `--backend X` pins one backend. Grok Build (formerly Cursor) and
+the coordinating Grok Bot share one Grok plan in my setup, so `sb/pools.py` treats `grok`, `cursor_cli` and `cursor_cloud` as a
 single pool: spending one lowers the headroom of the others ([docs/capacity-pools.md](docs/capacity-pools.md)).
 
 Failure handling is in the worker, not the prompt:

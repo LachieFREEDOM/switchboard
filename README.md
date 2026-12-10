@@ -227,6 +227,23 @@ Real `policy.json`, `agents.json`, `secrets.env`, `jobs/`, `state/` and `logs/` 
 variables: `SB_ROOT` (default: the checkout), `SB_WORKSPACE` (default `/workspace`), `SB_TZ` (default `UTC`),
 `SB_BSM_PYTHON`, `SB_STUDIO_HOST`, `SB_STUDIO_USER`, `SB_PEER_DIR`/`SB_PEER_SHA256`, `SB_RELAY_DIR`/`SB_RELAY_SHA256`.
 
+## Freeway
+
+`freeway/` answers one question: which free model should a job get when it is already pinned to free and carries
+public text only? It ranks free models by what each provider's own public docs say about data retention and
+training, then by a fixed-answer probe and recent stability. Version 1 ranks only; nothing in it routes a job.
+
+| tier | meaning |
+|---|---|
+| `zdr` | the provider's docs say prompts are not retained and not used for training |
+| `no_training` | the docs say prompts are not used for training, but some data is retained |
+| `non_private` | anything else: logged, used for training, unclear, or not stated |
+
+Every tier row carries the provider's doc URL and a short verbatim quote, and a weekly check fails when that quote
+disappears, so a person re-reads the doc before the tier is trusted again. A `zdr` or `no_training` tier never
+clears private data for a free model. No AI runs in the nightly path: the probe is a regex, the ranker is
+arithmetic. See [`freeway/README.md`](freeway/README.md) for the hard rules, data flow and commands.
+
 ## Kits
 
 Two small, standalone companions live under `kits/`. Each is standard library only, has its own README, licence and

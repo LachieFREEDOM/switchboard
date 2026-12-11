@@ -2,47 +2,44 @@
 
 @LachieFREEDOM · CyberFreedom.org
 
-Freeway keeps the switchboard's view of free models current and routes public-text jobs to them. Every night it
-probes each free model with one fixed public prompt per job kind and ranks them into a shortlist. When `sb` gets a job
-marked `--public-text` with nothing pinned, it tries the best free model for that job's kind first, then the next free
-pick, then the job's normal subscription route. Version 1 ranked only; version 2 routes.
+Freeway ranks free models by job kind and can prepend eligible picks to Switchboard's route. V1 ranked models.
+V2 can route eligible jobs. The optional nightly command probes supported models with fixed public prompts and
+writes a shortlist.
 
-## Hard rules
+## Public-text routing
 
-These rules are in the code comments too. A change that breaks one of them is a bug.
+The submitter must use a public prompt and a workdir whose accessible files are suitable for the backend.
+`--public-text` is the submitter's declaration. Freeway checks job metadata and known paths. It cannot
+inspect all prompt contents or the data and tools available to the backend. OpenCode uses automatic tool
+permissions, so the operator must configure its filesystem and tool access.
 
-1. **Public text only.** Freeway only routes a job its submitter marked `--public-text`. Private data never goes to a
-   free model: a job with `--secrets`, Notion work, or a private workdir or write root is refused even with
-   `--public-text`.
-2. **Paid-key and hand-pinned jobs are out of scope.** Freeway never touches a job that runs on a paid key or that
-   someone pinned to a backend or model by hand. Agent, studio, script and fan-out jobs keep their own routes too.
-3. **A ZDR or no-training tier never clears private data.** The tier records what a provider says about retention
-   and training. It does not make a free model safe for private data.
-4. **OpenCode first, Groq second.** OpenCode is the default provider and Groq the secondary. `pick_order` in the
-   shortlist puts the best OpenCode model first, then the best Groq model, then the rest by rank.
-5. **The allow-list gates routing.** A model that is not on the allow-list can appear in the ranking but is never
-   marked routable.
-6. **No AI in the nightly path.** The probe checks a fixed answer with a regex. The ranker is arithmetic. The policy
-   check is a fetch and a string match. The router is a pure function over the shortlist and the policy.
+Automatic routing excludes jobs with named secrets or Notion metadata and blocks known private paths. A pinned
+OpenCode or Groq job follows the adapter's public-text, secret and path guards. The Notion metadata check is
+specific to automatic Freeway routing. Data-policy tiers describe provider statements about retention and training.
+
+Freeway leaves pinned, agent, studio, script and fan-out jobs on their existing routes. It requires an allow-list
+entry for every automatic pick. The ranker places the highest-ranked OpenCode candidate first, the highest-ranked
+Groq candidate second when present, then the rest by score. The router checks eligibility before the worker tries
+an available backend.
 
 ## Data flow
 
 ```
-tools/free_models_watch.py  (existing nightly watcher, not duplicated here)
+tools/free_models_watch.py  (scheduled by the operator)
    -> state/free_models/current.json, changes.jsonl
 freeway/probe.py   one fixed prompt per model and job kind -> probes.json (+ probes.jsonl history), context.json
 freeway/rank.py    current.json + changes.jsonl + probes.jsonl + allow-list + context + free_data_policy.json
    -> shortlist.json, shortlist.md   (top 5 per tier, plus by_kind pick order for general, coding, research, file)
-tools/freeway_nightly.py   probe + rank in one step, once a night after the watcher
+tools/freeway_nightly.py   optional probe + rank after the watcher
 freeway/router.py  per job: the free picks it may try, in order, or the reason it gets none
-sb (route + worker)   free picks first, then the normal route; every free failure falls through
-freeway/check_policy.py   weekly: every policy row's doc URL still returns 200 and still contains its quote
+sb (route + worker)   eligible free picks first, then the normal route
+freeway/check_policy.py   on demand: check whether each policy row's URL still contains its quote
 ```
 
 ## Routing
 
 Routing is off until `policy.json` has `"freeway": {"enabled": true}`. Set it after the first nightly run has written
-a shortlist. Setting it back to `false` restores the previous routing exactly; the worker reloads policy edits.
+a shortlist. Setting it back to `false` removes automatic Freeway picks.
 
 A job is eligible only when all of these hold:
 
@@ -55,16 +52,17 @@ A job is eligible only when all of these hold:
   uses the research probe). `security` jobs never go free.
 
 For an eligible job the router reads `by_kind[<kind>].picks` from the shortlist and keeps a model only if it is on the
-allow-list and passed that kind's probe. The order is the shortlist's pick order: OpenCode first, Groq second, then by
-score. A shortlist older than `freeway.stale_hours` (36 by default) or missing means no free attempt, and the job's
+allow-list and, by default, passed that kind's probe (`freeway.require_probe_pass`). It uses the shortlist's
+pick order: OpenCode first, Groq second, then by score. A shortlist older than `freeway.stale_hours` (36 by default) or missing means no free attempt, and the job's
 route says why. `sb route --kind file --public-text --prompt "..."` shows the pick and the reasons; `sb freeway`
 shows the shortlist, its age and the per-kind picks.
 
 In the worker, a free attempt gets the shorter of the job deadline and `freeway.attempt_timeout_minutes` (10). It
-counts as done only when the reply ends with `SB-STATUS: COMPLETE`. A failure, timeout, turn limit, or a reply with any
-other status (or none) falls through to the next free pick, up to `freeway.max_free_attempts` (2), and then to the
-job's normal subscription route. Model text from a failed free attempt is not used to classify the failure, so it
-cannot block a backend. The job record keeps each free attempt's model and `freeway_used` when one succeeded.
+requires a final footer that parses as `COMPLETE` under the [Switchboard status contract](../README.md#the-status-contract).
+A failure, timeout, turn limit or invalid completion footer falls through to the next eligible pick, up to
+`freeway.max_free_attempts` (2), and then to the normal route. When a successful adapter call lacks a valid
+`COMPLETE` footer, the worker discards the model text before classifying the failure. The job record
+keeps the model for each free attempt and marks a successful pick with `freeway_used`.
 
 ## Tiers
 
@@ -80,8 +78,8 @@ a short verbatim quote from that doc (under 50 words) and the date it was checke
 Rows come only from the providers' own public docs, terms and privacy pages. A model with no row is
 `non_private`. If a doc is ambiguous, the row is `non_private` and its `note` says why. For an OpenRouter `:free`
 endpoint the note names the upstream provider that serves it (from OpenRouter's public endpoints API) and what that
-provider's own terms say. The weekly check fails when a quote disappears from its page, so a person re-reads the doc
-before the tier is trusted again.
+provider's own terms say. Run `check_policy.py` to detect quotes that disappear from their pages. The on-demand
+checker reports drift for manual review. Routing uses the checks described above.
 
 ## Probe
 
@@ -94,16 +92,13 @@ before the tier is trusted again.
 | research | `passage-count-v1` | a count read from a short made-up passage | 31 and no other digits |
 | file | `json-echo-v1` | echo a small JSON object exactly | that object, optionally in a json code fence |
 
-The probe records whether the model ran, whether it passed, the latency and an error class. It never stores the
-reply. Only scores reach any file.
+The probe records whether the model ran and passed, the latency and an error class. It discards raw replies.
+The stock probe sends live requests to OpenCode free models through the `opencode` CLI and can fetch provider
+metadata. Other providers get a `not_probed` record. Scoring and ranking use deterministic rules.
 
-Only OpenCode free models are probed, through the `opencode` CLI, which runs them without a key. Other providers'
-models get a `not_probed` record. The probe reads no keys and uses free capacity only.
-
-`tools/freeway_nightly.py` runs the probe and the ranker in one step; schedule it once a night after the watcher
-(cron or any scheduler). OpenCode's Terms of Use forbid "automatically or programmatically" extracting Output, wording
-aimed at scraping that could also be read to cover a scripted request. The probe stores no Output. See
-`TERMS_CHECK.md` and decide for your own setup before scheduling it.
+`tools/freeway_nightly.py` runs the probe and ranker in one step. Operators supply any recurring schedule.
+The [terms check](TERMS_CHECK.md#opencode-zen-opencode-console-models) records wording that may apply to
+scripted requests.
 
 ## Ranking
 
@@ -122,7 +117,7 @@ tonight is known and availability is 1/1 for every listed model.
 
 ## How to run
 
-Standard library only. Python 3.10 or later.
+The tools use the standard library. The examples were tested on Python 3.13.5.
 
 ```
 python3 freeway/probe.py --current state/free_models/current.json --out probes.json \
@@ -137,22 +132,45 @@ python3 freeway/check_policy.py
 `policy.example.json`). The `private_ok` list is ignored. To try it without network access, use the sample files in
 `freeway/fixtures/`:
 
+```bash
+(
+    set -e
+    demo=$(mktemp -d)
+    trap 'rm -rf "$demo"' EXIT
+    python3 freeway/rank.py --current freeway/fixtures/current.sample.json \
+        --changes freeway/fixtures/changes.sample.jsonl --probes freeway/fixtures/probes.sample.jsonl \
+        --allowlist freeway/fixtures/allowlist.sample.json --context freeway/fixtures/context.sample.json \
+        --out-dir "$demo"
+    python3 - "$demo" <<'PY_ROUTE'
+import json
+from pathlib import Path
+import sys
+
+from freeway.router import for_job
+from sb.backends import FREE_BACKENDS, free_model_refusal
+
+root = Path(sys.argv[1])
+policy = json.loads(Path("freeway/fixtures/allowlist.sample.json").read_text())
+policy["freeway"] = {"enabled": True, "shortlist": "shortlist.json"}
+job = {"kind": "file", "public_text": True, "workdir": str(root)}
+plan = for_job(job, policy, root, free_model_refusal, FREE_BACKENDS)
+print(plan["reasons"][0])
+PY_ROUTE
+)
 ```
-python3 freeway/rank.py --current freeway/fixtures/current.sample.json \
-    --changes freeway/fixtures/changes.sample.jsonl --probes freeway/fixtures/probes.sample.jsonl \
-    --allowlist freeway/fixtures/allowlist.sample.json --context freeway/fixtures/context.sample.json --out-dir /tmp/fw
-```
 
-Or both at once, from the repository root: `python3 tools/freeway_nightly.py` (`--skip-probe` re-ranks only).
+The route preview shows the synthetic `opencode/alpha-free` model with a passing file probe. It uses the router
+with fixture data and makes no model request.
 
-Tests: `python3 -m pytest tests/test_freeway.py tests/test_freeway_routing.py`.
+For live runs, `python3 tools/freeway_nightly.py` combines probing and ranking after the watcher has populated
+`state/free_models/current.json`. Configure a local policy. Use `--skip-probe` to re-rank existing data.
 
-## Not yet
+Tests run with `python3 -m pytest tests/test_freeway.py tests/test_freeway_routing.py`.
 
-- Groq models are not in the watcher feed and the probe reads no keys, so Groq is never probed and never appears in
-  a shortlist. The router and the pick order already handle a Groq pick when one arrives.
-- No free model is trusted with private data, and a provider's ZDR, no-training or TEE claim does not change that.
-- Venice has no free API tier and Chutes lists no free models tonight, so neither is ranked.
+## Groq
+
+The stock watcher and OpenCode-only prober do not supply a qualifying Groq pick. The router can use a separately
+supplied shortlist entry if it meets the routing checks, and the Groq adapter requires its own key and capacity.
 
 See `TERMS_CHECK.md` for what each provider's terms say about publishing model names, scores and short doc quotes,
 and about running the probe.

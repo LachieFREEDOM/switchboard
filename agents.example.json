@@ -1,5 +1,5 @@
 {
-  "_doc": "Example agents file (copy to agents.json, which is git-ignored). One entry per agent or harness. Adding one = add an entry here (no code change). status: live | planned. bridge.kind: peer_webhook | relay_callback | none (planned ones describe what they need in bridge.needs). Secret ids are placeholders: only ids are stored, never values. Validated by tests; `sb registry --type agent` lists them.",
+  "_doc": "Example agents file (copy to agents.json, which is git-ignored). One entry per agent or harness. Adding one = add an entry here (no code change). status: live | planned describes software support. The live bridge entries are example templates with placeholder IDs; sending is disabled in the example policy and operators must supply their own consumers. bridge.kind: peer_webhook | relay_callback | none (planned ones describe what they need in bridge.needs). Secret ids are placeholders: only ids are stored, never values. Validated by tests; `sb registry --type agent` lists them.",
   "agents": [
     {
       "name": "peer",
@@ -74,7 +74,7 @@
       "name": "local-assistant",
       "type": "agent",
       "status": "planned",
-      "runs_on": "second host: a local Codex-backed assistant",
+      "runs_on": "example second host: a local coding assistant",
       "cost_class": "subscription",
       "strengths": "coding and file work with the second host's plugins and local files",
       "when_to_use": "once a bridge exists",

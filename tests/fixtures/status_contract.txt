@@ -1,0 +1,9 @@
+[
+  {"name": "valid footer", "text": "Work finished.\nSB-STATUS: COMPLETE — checks passed\n\n", "expected": ["COMPLETE", "checks passed"]},
+  {"name": "trailing text", "text": "SB-STATUS: COMPLETE — checks passed\nExtra text follows.\n", "expected": [null, null]},
+  {"name": "plain prefix", "text": "STATUS: COMPLETE — checks passed\n", "expected": [null, null]},
+  {"name": "multiple status lines", "text": "SB-STATUS: COMPLETE — first attempt\nSB-STATUS: PARTIAL — checks pending\n", "expected": ["PARTIAL", "checks pending"]},
+  {"name": "missing status line", "text": "Work finished.\n", "expected": [null, null]},
+  {"name": "blocked footer", "text": "SB-STATUS: BLOCKED — missing input\n", "expected": ["BLOCKED", "missing input"]},
+  {"name": "failed footer", "text": "SB-STATUS: FAILED — checks failed\n", "expected": ["FAILED", "checks failed"]}
+]

@@ -1,6 +1,9 @@
 """17 Nov 2026 RED ALERT: completion contract, never-silent alert, preflight writable roots (job f9e704)."""
 import copy, json, os, shutil, sys, unittest
+from pathlib import Path
 from unittest import mock
+
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sb import backends as B, core as C, completion as CP
 POLICY = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "policy.example.json")))
@@ -18,6 +21,14 @@ class Fake(B.Adapter):
 
 F9 = ("Blocked by the filesystem write boundary: canonical Worker files and the required audit records are "
       "outside this job's writable paths.\n\nVerified q1-q5 match exactly. No deployment occurred. /workspace/app")
+
+
+STATUS_CASES = json.loads((Path(__file__).parent / "fixtures" / "status_contract.txt").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", STATUS_CASES, ids=[case["name"] for case in STATUS_CASES])
+def test_shared_status_contract(case):
+    assert CP.parse(case["text"]) == tuple(case["expected"])
 
 
 def mkroot(rel):

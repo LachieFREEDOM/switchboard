@@ -37,11 +37,9 @@ Verdicts: `ok` = no restriction found, `flag` = wording that may apply, read it 
 - **probe (flag)**: the restrictions list includes "automatically or programmatically extracts data or Output
   (defined below)" and "any processes that run or are activated while you are not logged into the Services, or
   that otherwise interfere with the proper working of the Services (including by placing an unreasonable load on
-  the Services' infrastructure)". The list reads as anti-scraping, and one request per model per night through the
-  official `opencode` CLI is ordinary use of the product, but the words "programmatically extracts ... Output"
-  could be read to cover any scripted request. Freeway v1 ranks only; the probe is a separate step a person
-  starts. Decide before scheduling it nightly. The free-model probe also stores no Output, which is the part the
-  clause protects.
+  the Services' infrastructure)". The wording may cover scripted requests. Freeway v1 ranks only, and V2 can also use
+  the shortlist to route jobs. The optional probe command sends one request per model per selected job kind and
+  stores scores without raw replies. Operators decide whether to schedule the probe for their deployment.
 - Data policy source for the table: the Privacy section of the models page, "Our providers follow a
   zero-retention policy and do not use your data for model training, with the following exceptions:" followed by
   per-model exceptions. Only models with their own stated terms get a tier above `non_private`.
@@ -80,7 +78,7 @@ Verdicts: `ok` = no restriction found, `flag` = wording that may apply, read it 
 - **quotes**: no restriction found.
 - **probe**: the AUP forbids use "beyond published parameters, rate limits, or use limitations, including by
   registering multiple accounts". One request per model per night is far inside the free-tier limits. Groq is not
-  probed in v1 (it needs a key; the probe reads none).
+  probed by the stock prober, which supports OpenCode only.
 - Data policy: "Groq is not permitted to use Inputs or Outputs for training or fine-tuning any AI Model Services
   or other models, unless explicitly granted permission or instructed by Customer." and "By default, Groq does not
   retain customer data for inference requests." with logging "for up to 30 days" for reliability or abuse unless

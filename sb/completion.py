@@ -28,7 +28,7 @@ NOT_OK = ("blocked", "unverified", "failed", "cancelled")  # terminal statuses t
 
 
 def parse(text):
-    """(LABEL, reason) from the last SB-STATUS line, or (None, None)."""
+    """Read the final SB-STATUS footer, retaining legacy case, Markdown and separator tolerance."""
     found = list(STATUS_RE.finditer(text or ""))
     if not found:
         return None, None

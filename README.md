@@ -1,41 +1,78 @@
 # switchboard
 
-> Built for and running in production behind my Grok Bot agent fleet.
-
-A subscription-first job router for agent fleets. An agent submits a task with one short command, goes away, and
-comes back later for the result. The switchboard queues the job, picks a backend from the flat-rate CLIs you
-already pay for (Codex, Claude Code, Grok Build (formerly Cursor), Antigravity, OpenCode), falls through to the next one when a
-backend is out of capacity or fails, and ends every job with a status that was checked, not assumed.
+Switchboard queues jobs for subscription CLIs, chooses a backend under a routing policy, and records the outcome.
+It has a native Grok Build adapter that drives the `grok` executable and parses its streaming JSON. The public
+evidence is a **tested adapter and author-reported use**. [Offline tests](tests/test_switchboard.py) exercise the
+stream parser and worker fallback with simulated output. Lachie reports using Switchboard behind Grok Bot, which submits
+work to the router. The `cursor-agent` CLI and Cursor cloud handoff are separate adapters.
 
 Author: **LachieFREEDOM** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
 
-This is a cleaned copy of the router I run for my own agent fleet (Grok Bot agents on one host, with a second host
-reachable over SSH). Private configuration, job history and the peer-agent consumer scripts are not included; see
-[What is not included](#what-is-not-included).
+## Quickstart
 
-## Works with / tested on
+On Linux with Bash, Git and Python 3.11 or later (tested on Debian 13 x86-64 with Python 3.13.5):
 
-- **Callers:** any agent or script that can run a shell command can submit jobs with `sb submit` and read results with `sb result`.
-- **Backends:** the flat-rate CLIs above; each one must be installed and signed in on the host before the router will pick it.
-- **Tested on:** Debian GNU/Linux 13 (Linux 6.12, x86_64) with Python 3.13.5; 330 tests pass.
-- **In use:** in daily use behind a Grok Bot agent fleet, with an OpenClaw agent on a Mac reached over SSH.
+```bash
+git clone https://github.com/LachieFREEDOM/switchboard.git
+cd switchboard
+bash tools/smoke.sh
+```
+
+The no-account smoke queues a script job through the real CLI, runs it through the worker, and checks the recorded
+backend and completion footer. It needs no model CLI, login or network after cloning. Expect these lines among the output:
+
+```text
+status: done backend: script
+SB-STATUS: COMPLETE — printed one line
+SMOKE OK
+```
+
+### Optional live CLI flow
+
+Install and sign in to the CLI you want to use. This example uses Grok Build with a public prompt:
+
+```bash
+export PATH="$PWD/bin:$PATH"
+sb route --kind research --backend grok --no-agents --prompt "What is 17 + 25?"
+ID=$(sb submit --kind research --backend grok --no-agents --prompt "What is 17 + 25?" --from me)
+sb status "$ID"
+sb result "$ID" --wait
+```
+
+`sb` calls `bin/sb-ensure` to start the supervisor and worker when needed. Set `SB_NO_ENSURE=1` to skip startup.
+`bin/sb-login BACKEND` can start a device login inside tmux for a supported CLI. Approve it in your browser.
+
+| `sb result` exit | meaning |
+|---|---|
+| 0 | job is `done` and has a result |
+| 1 | result exists for a terminal job with another status |
+| 2 | job ID was not found |
+| 3 | job is unfinished or its result file is absent |
+| 4 | external dispatch or reply is pending and a handoff result exists |
+
+### Tests
+
+Install the pinned test requirements in a virtual environment. Switchboard runs on the standard library.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest
+bash tools/smoke.sh
+```
+
+The full pytest suite and no-account smoke were verified locally on Python 3.13.5. CI config added; badge after first push.
 
 ## Why
 
-One operator runs several agents (Grok Bot instances plus CLI coding agents). Each agent turn that thinks hard on
-metered, on-demand API usage costs real money, and most of the spend is a model re-reading its own history on every
-step. The fix here is structural, not a prompt:
+A caller submits a job with `sb submit` and returns later for its result. The worker gives each attempt a deadline
+and can fall back when a backend fails or has no capacity. It tracks caps per backend and headroom per configured
+pool. The default automatic routes are subscription-first. Operators can explicitly pin configured HTTP providers
+that use API keys. The example policy also allows opt-in free routes through [Freeway](#freeway).
 
-- An agent spends one short turn to submit a job (`sb submit`), then ends its turn.
-- The heavy work (coding, research, long-context reading, file processing) runs inside a flat-rate subscription CLI
-  that is already paid for, in a separate process, with its own deadline.
-- Metered API backends are rejected by policy. Child processes get `*API_KEY*`, `*TOKEN*`, `*SECRET*` and `*PASSWORD*`
-  variables stripped unless a job explicitly asks for a named secret that the policy allow-lists.
-- Because those subscriptions have caps, the router tracks capacity (per backend, and per shared plan) and falls through
-  to the next backend instead of failing.
-
-The second problem it solves is silent failure. A CLI exiting 0 is not proof that the work was done. Every prompt ends
-with a completion contract (below), and anything other than a verified COMPLETE raises an alert.
+The worker can parse a completion footer, check claimed artifact paths, and alert on selected terminal failures.
+These checks provide a record of the outcome and available file evidence.
 
 ## Architecture
 
@@ -53,7 +90,7 @@ with a completion contract (below), and anything other than a verified COMPLETE 
      ▼          ▼         ▼           ▼           ▼         ▼        ▼
    codex      claude     grok     cursor_cli     agy     opencode  script   (+ cursor_cloud, groq, studio_*, agents)
                           │
-        adapter.run(): argv only (no shell) · stall watchdog · wall-clock deadline · process-tree kill
+        adapter.run(): CLI process, HTTP call or external handoff, depending on backend
                           │
                           ▼
    RESULT.md + SB-STATUS line ──► completion.verdict() ──► done | blocked | failed | unverified
@@ -62,7 +99,8 @@ with a completion contract (below), and anything other than a verified COMPLETE 
               ledger (state/ledger.jsonl)             never-silent alert (state/alerts.jsonl + notify_cmd)
 ```
 
-Everything between "submit" and "result" is deterministic code. The only AI is inside the backend CLIs.
+Switchboard handles queueing, route rules and status parsing in code. Jobs can send prompts and results through
+local CLIs, HTTP providers or coordinating agents.
 
 | module | role |
 |---|---|
@@ -81,7 +119,7 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `sb/inline.py` | `sb-inline`: write the same job records for work an operator chose to run outside the queue |
 | `sb/studio.py` | optional second-host runners (Claude Code and Codex over SSH, disabled by default) |
 | `guards/`, `tools/` | capacity probe guard, weekly report, route replay, job audit, free-model watcher |
-| `freeway/` | probes and ranks free models per job kind every night and routes `--public-text` jobs to the best one, falling back to subscriptions (see `freeway/README.md`) |
+| `freeway/` | ranks free models from watcher and probe data and can add eligible picks to the front of a public-text job's route (see `freeway/README.md`) |
 
 ## Backends
 
@@ -90,15 +128,15 @@ Everything between "submit" and "result" is deterministic code. The only AI is i
 | `codex` | OpenAI Codex CLI on a ChatGPT subscription login (an API-key login is refused) | yes |
 | `claude` | Claude Code CLI on a Claude subscription login | yes |
 | `grok` | **Grok Build** CLI (`grok --prompt-file ... --output-format streaming-json`), subscription login, medium reasoning effort | yes |
-| `cursor_cli` | Grok Build agent CLI (`cursor-agent`, formerly Cursor) | yes (coding fallback) |
-| `cursor_cloud` | Grok Build cloud agents (formerly Cursor cloud agents) for jobs with `--repo`. No API key on the host: the job stops at `awaiting_dispatch` with a launch spec, and a coordinating agent launches it with its own cloud-agent tool | yes, only with `--repo` |
+| `cursor_cli` | Cursor agent CLI (`cursor-agent`) | yes (coding fallback) |
+| `cursor_cloud` | Cursor cloud agents for jobs with `--repo`. No API key on the host: the job stops at `awaiting_dispatch` with a launch spec, and a coordinating agent launches it with its own cloud-agent tool | yes, only with `--repo` |
 | `agy` | Antigravity CLI (Gemini, long context) | yes (long context, research) |
-| `opencode` | OpenCode with a free model from an allow-list; never a paid key | only for `--public-text` jobs: Freeway's pick or `--backend opencode` |
+| `opencode` | OpenCode with a free model from an allow-list; never a paid key | optional Freeway pick for `--public-text` jobs; explicit pin also supported |
 | `script` | a plain command (`--cmd`), no AI | first choice for `file` jobs that carry a command |
-| `groq` | Groq free tier over HTTP, single shot, with a rate limiter | only for `--public-text` jobs: Freeway's pick or `--backend groq` |
+| `groq` | Groq free tier over HTTP, single shot, with a rate limiter | optional Freeway pick for `--public-text` jobs; explicit pin also supported |
 | `studio_claude`, `studio_codex` | the same CLIs on a second host over SSH | only with `--studio`, and disabled until you enable them |
 
-Default routes (`policy.example.json`):
+Base routes from `policy.example.json`:
 
 | kind | order |
 |---|---|
@@ -108,14 +146,12 @@ Default routes (`policy.example.json`):
 | `file` | script → codex → claude → grok |
 | `security` | codex only, in a read-only sandbox |
 
-Free models are never in these routes. A job reaches one only when it is marked `--public-text`: either pinned by hand
-or picked by Freeway, which puts the best free model for the job's kind ahead of the route above (see
-[Freeway](#freeway)).
+Pool scoring, slot selection, Freeway and explicit overrides can change the effective order. A backend can be
+skipped if it is unavailable, lacks a supported login, is blocked in the capacity ledger, or has reached a cap.
+`--backend X` selects a backend explicitly, including configured pinned-only HTTP providers.
 
-A backend is skipped when it is not installed, not signed in (read-only status probe, cached), blocked in the capacity
-ledger after a quota/auth error, or over its daily job cap. `--backend X` pins one backend. Grok Build (formerly Cursor) and
-the coordinating Grok Bot share one Grok plan in my setup, so `sb/pools.py` treats `grok`, `cursor_cli` and `cursor_cloud` as a
-single pool: spending one lowers the headroom of the others ([docs/capacity-pools.md](docs/capacity-pools.md)).
+The default `x` capacity pool groups `grok`, `cursor_cli` and `cursor_cloud` for accounting in Lachie's deployment.
+Operators can change that local grouping to match their plans. See [Capacity pools](docs/capacity-pools.md).
 
 Failure handling is in the worker, not the prompt:
 
@@ -127,78 +163,44 @@ Failure handling is in the worker, not the prompt:
 - `slot_wait`: after a short grace period for the first-choice backend, take the first eligible free slot;
 - per-backend concurrency, a global concurrency cap, and a priority queue (`--priority high|normal|low`).
 
-## Quickstart
-
-Requirements: Linux, Python 3 (tested on 3.13), `git`, and whichever CLIs you want to route to
-(`codex`, `claude`, `grok`, `cursor-agent`, `agy`, `opencode`), each signed in with a subscription login.
-Nothing else is needed to try it: the `script` backend and the tests run offline.
-
-```bash
-git clone <this repo> switchboard && cd switchboard
-cp policy.example.json policy.json        # optional; without it the *.example.json files are used
-cp agents.example.json agents.json        # optional
-export PATH="$PWD/bin:$PATH"
-
-sb route --kind coding                    # preview the fallback order and why, no job created
-ID=$(sb submit --kind research --prompt "Summarise the trade-offs of X" --from me)   # starts the worker if needed
-sb status "$ID"                           # JSON: status, attempts, backend
-sb result "$ID" --wait                    # prints RESULT.md; exit 0 done, 1 failed, 3 not finished
-sb do "fix the failing test in ./repo"    # infers the kind with deterministic rules
-sb submit --kind research --fanout 3 --prompt "..."   # same prompt on up to 3 backends with headroom, then merge
-```
-
-`sb` runs `bin/sb-ensure` first, which starts a supervisor and worker if they are not running
-(`SB_NO_ENSURE=1` skips that). `bin/sb-login <backend>` starts a device-login for a CLI inside tmux and prints the URL;
-you approve it in your own browser.
-
-Smoke test (offline, no CLI, network or secret):
-
-```bash
-tools/smoke.sh        # queues a script job through the real CLI, runs it through the real worker, checks the verdict
-```
-
-Unit tests (278 at the time of writing, all offline, they use temporary roots and fake adapters). The router needs no
-third-party packages; only the tests need `pytest`, pinned in `requirements-dev.txt`. Use a virtualenv (a system
-Python that follows PEP 668 refuses a global `pip install`):
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-PYTHONPATH=.:tests .venv/bin/python -m unittest discover -s tests
-```
-
 ## The status contract
 
-Every wrapped prompt ends with a mandatory footer asking the backend to finish with exactly one line:
+With `reliability.completion_contract` enabled, wrapped prompts ask for a final nonblank line in the canonical
+format. Pick one of `COMPLETE`, `PARTIAL`, `BLOCKED` or `FAILED`, followed by an em dash and a one-line reason.
 
+```text
+SB-STATUS: COMPLETE — checks passed
 ```
-SB-STATUS: COMPLETE | PARTIAL | BLOCKED | FAILED — <one-line reason>
-```
 
-`sb/completion.py` parses the last such line and maps it to the job status:
+The canonical parser is [`sb/completion.py`](sb/completion.py). It reads the last matching line and allows
+trailing whitespace. It rejects a status line followed by nonblank text and a plain `STATUS:` prefix. The parser
+also tolerates legacy case, Markdown decoration, separators and omitted reasons. Producers should emit the format
+above. [The shared fixture](tests/fixtures/status_contract.txt) exercises representative results.
 
-| line | job status |
+| Footer label | parser verdict |
 |---|---|
 | `COMPLETE` | `done` |
 | `PARTIAL`, `BLOCKED` | `blocked` |
 | `FAILED` | `failed` |
-| missing (or text after it) | `unverified` |
+| absent or followed by nonblank text | `unverified` |
 
-Exit code 0 on its own is never `done`. Jobs that the contract cannot verify land in `unverified` and can only be moved
-out by an explicit, logged owner action: `sb verify ID --status complete|partial|blocked|failed --by NAME --evidence F`.
-`complete` is refused unless the evidence file itself ends in `SB-STATUS: COMPLETE`.
+The parser checks the backend's reported status. The worker also considers exit failures, cancellation and file
+delivery. With artifact checks enabled, it checks that recognized claimed paths exist and were recently modified,
+and records sizes and file hashes. These checks cover status and file evidence. Judge task correctness using the
+result and the relevant tests. A successful script can receive a worker-generated `COMPLETE`, and
+`reliability.status_every_path` can add non-success footers. An owner can verify a result explicitly with
+`sb verify ID --status complete|partial|blocked|failed --by NAME --evidence FILE`. A `complete` override requires
+evidence with a final footer that parses as `COMPLETE`.
 
-### Alerting and lessons
+### Alerting and receipts
 
-With `reliability.never_silent` on, any terminal status other than a verified `done` (`blocked`, `failed`,
-`unverified`, `cancelled`, stalls, agent deadlines) writes a line to `state/alerts.jsonl` and `state/alerts.log` and
-launches `reliability.notify_cmd` (a command template where `{id}` is the job id) detached, with per-job dedupe. The
-hook is where you plug in chat, email or a lessons register. Each non-complete job also carries a root-cause
-category from the regex classifier (`sandbox_write`, `wrong_workdir`, `connector_only`, `sandbox_network`, `secrets_auth`, `quota`,
-`timeout_steplimit`, `worker_restart`, `agent_failure`, `other`, ...) so the same failure can be counted and tied to one lesson instead of being
-re-diagnosed each time. `tools/job_audit.py` re-runs the classifier over the job history, and `tools/weekly_report.py`
-produces a weekly review and *proposes* policy changes as a diff; it never applies them.
+With `reliability.never_silent` enabled, blocked, failed, unverified and cancelled jobs use the best-effort alert
+path. `notify_cmd` is an optional detached command with `{id}` substituted as the job ID. It can also run on
+successful jobs with `reliability.done_wake` enabled. For an integration, read the finalized job metadata, use its
+status and classifier category, and map the job to a schedule item. See the [offline Pulse receipt and hook
+example](docs/receipts.md).
 
-The lessons register itself (a small script that files a cause/fix/prevention entry per category) is not part of this repo.
+`tools/job_audit.py` can re-run the classifier over job history. `tools/weekly_report.py` proposes policy edits as a diff.
 
 ### Inline work
 
@@ -212,19 +214,22 @@ ID=$(bin/sb-inline start --label my-job --prompt-file task.md --submitter me --k
 bin/sb-inline finish "$ID" --status complete --reason "tests pass" --evidence-file evidence.txt
 ```
 
-## Safety model
+## Routing and delivery controls
 
-- **No shell interpolation.** Adapters build argv lists; the job prompt travels as a file or stdin, never in a command line.
-- **Subscription only.** `forbidden_backends` and `forbidden_effort_values` in the policy are enforced at load time; the
-  Codex and Grok auth probes reject API-key logins.
-- **Secrets are opt-in per job.** `sb submit --secrets NAME` works only for names in `policy.secrets.injectable`. Values
-  are fetched from Bitwarden Secrets Manager at run time, held in memory, injected into that one child process, and
-  replaced with `[REDACTED:NAME]` in every saved output and worker log. Job records store names only. Remote, agent and
-  cloud paths refuse secrets.
-- **Write roots.** `policy.writable_roots` bounds where a job may write outside its own directory; file deliveries are
-  staged with a hash manifest and only land through `sb apply`. `.git`, `.ssh`, `.aws` and similar names are protected.
-- **Prompt guards.** The job footer tells the agent to stop at a stop condition, avoid blocking foreground servers and
-  long sleep-polls, and to hand connector writes back to the caller instead of hunting for credentials.
+- **Execution.** Most CLI adapters build argument lists, with the prompt supplied as a file or input. The
+  `script` adapter intentionally runs the submitted command through Bash. Tool permissions and isolation depend
+  on the selected adapter and host.
+- **Backend policy.** Automatic base routes reject forbidden and pinned-only backends when loading policy.
+  Codex and Grok auth probes reject API-key logins. Operators can explicitly pin a configured key-backed HTTP
+  provider; Freeway can add eligible free picks when enabled.
+- **Named secrets.** Local child-process adapters scrub inherited variables matching sensitive name
+  patterns. Jobs can opt in to allow-listed names resolved from Bitwarden at runtime. The router redacts resolved
+  values in its saved outputs and logs. Remote, agent and cloud routes refuse job secrets.
+- **Write roots.** The policy participates in write preflight and constrains declared and staged delivery.
+  `sb apply` checks the manifest and protects names such as `.git`, `.ssh` and `.aws`. The backend and host must
+  enforce filesystem access for the running child.
+- **Prompt guards.** The job footer gives the backend stop conditions, server and polling guidance, and instructions
+  for handing connector writes back to the caller.
 
 ## Configuration
 
@@ -242,48 +247,39 @@ variables: `SB_ROOT` (default: the checkout), `SB_WORKSPACE` (default `/workspac
 
 ## Freeway
 
-`freeway/` keeps the switchboard's view of free models current and routes public-text jobs to them. Every night
-`tools/freeway_nightly.py` probes each free model with one fixed public prompt per job kind (general, coding, research,
-file), checks each reply with a regex, and ranks the models into a shortlist with a per-kind pick order. When `sb` gets
-a job marked `--public-text` with no backend or model pinned, it tries the best free model for that kind, then the next
-free pick, then the job's normal subscription route. A free failure, timeout, turn limit or a reply without
-`SB-STATUS: COMPLETE` falls through automatically, and a shortlist older than 36 hours means no free attempt.
+Enable `freeway.enabled` to let eligible, unpinned `--public-text` jobs try ranked free picks before the base
+route. The router checks the shortlist age (36 hours by default), the allow-list and, by default, a passing
+per-kind probe. Backend availability, slots and cooldowns also affect which attempts run. A free attempt that
+fails or lacks a final `COMPLETE` footer falls through to the remaining eligible picks or the normal route.
 
-Ranking starts from what each provider's own public docs say about data retention and training:
+The submitter must use public prompts and a workdir whose accessible files are suitable for the backend.
+The flag expresses that declaration. The router checks named secrets and known private paths, and automatic
+Freeway routing also excludes jobs marked with Notion metadata. OpenCode runs with automatic tool permissions.
+Configure isolation for the files and tools available to it.
 
-| tier | meaning |
-|---|---|
-| `zdr` | the provider's docs say prompts are not retained and not used for training |
-| `no_training` | the docs say prompts are not used for training, but some data is retained |
-| `non_private` | anything else: logged, used for training, unclear, or not stated |
+The optional nightly command runs fixed-answer OpenCode liveness prompts and ranks models from the resulting scores.
+Only OpenCode has a stock prober. The router supports eligible Groq picks supplied separately. The optional policy
+checker flags missing quotes in manually maintained provider tier records when invoked. Routing uses its own
+eligibility checks, and provider retention tiers never grant permission to send private data.
 
-Every tier row carries the provider's doc URL and a short verbatim quote, and a weekly check fails when that quote
-disappears, so a person re-reads the doc before the tier is trusted again. The score then adds the per-kind probe,
-recent availability, latency, context length and the allow-list, with ties broken on model id.
-
-The hard rules:
-
-- public text only, and private data never goes to a free model: `--secrets`, Notion work and private workdirs or
-  write roots are refused even with `--public-text`;
-- paid-key and hand-pinned jobs are never touched;
-- a `zdr` or `no_training` tier never clears private data for a free model;
-- OpenCode first, Groq second;
-- only allow-listed models are routable;
-- no AI in the nightly path: the probe is a regex, the ranker is arithmetic.
-
-Routing is off until `freeway.enabled` is `true` in `policy.json`; setting it back to `false` restores the previous
-routing exactly. `sb freeway` shows the shortlist and its age, and `sb route --public-text ...` shows the pick and why.
-See [`freeway/README.md`](freeway/README.md) for the data flow, eligibility checks and commands.
+`sb freeway` shows the shortlist and its age. See the [Freeway guide](freeway/README.md) for the offline
+fixture-to-route demo and scheduling details.
 
 ## Kits
 
 Two small, standalone companions now live in their own repos. Each is standard library only, has its own README,
-licence and tests, and speaks the same `SB-STATUS` contract as the router.
+licence and tests. Integrations should use the final `SB-STATUS` footer above or Switchboard's finalized job metadata.
 
 | kit | what it is |
 |---|---|
 | [contracts](https://github.com/LachieFREEDOM/contracts) | the three contracts that keep a fleet honest: a status line that must be present, a lessons register that reopens on recurrence, and an append-only promise ledger |
 | [pulse](https://github.com/LachieFREEDOM/pulse) | a heartbeat for declared schedules and promises: checks for a successful receipt per item, flags overdue or missing ones, dedupes relays over a 4h window, pluggable notifiers |
+
+## Upstream work
+
+Lachie reported and reproduced a silent Hindsight auto-retain failure and tested a proposed patch. The Hindsight
+maintainer authored the merged fix. [Report](https://github.com/hindsightai/hindsight/issues/4828) ·
+[Merged fix](https://github.com/hindsightai/hindsight/pull/5517)
 
 ## What is not included
 

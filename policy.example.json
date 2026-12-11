@@ -1,5 +1,5 @@
 {
-  "_comment": "Switchboard routing policy (example). Default is subscriptions only: metered API backends are rejected (see forbidden_backends). One explicit, never-auto-routed exception: groq (free tier only; opt-in with --backend groq). Copy to policy.json and edit; policy.json is git-ignored and hot-reloaded.",
+  "_comment": "Switchboard routing policy (example). Base routes are subscription-first. Configured HTTP providers are explicit pins, and opt-in Freeway can prepend eligible free picks. Copy to policy.json and edit; policy.json is git-ignored and hot-reloaded.",
   "secrets": {
     "_doc": "Names a job may request with `sb submit --secrets NAME`. Values come from Bitwarden Secrets Manager at run time and are never stored in job records.",
     "injectable": [
@@ -292,10 +292,10 @@
       "/workspace/switchboard/secrets.env",
       "/workspace/switchboard/state"
     ],
-    "_doc": "Where jobs may write outside their own dir. Adjust to your layout (and SB_WORKSPACE)."
+    "_doc": "Example deployment paths for write preflight and staged delivery. Replace them with paths for your own layout (and SB_WORKSPACE). Backend and host permissions govern the running process."
   },
   "freeway": {
-    "_doc": "Freeway routing: a --public-text job with no --backend/--model, not agent/studio/script/fan-out, no --secrets, no Notion work and no private workdir/write-root tries the free picks for its kind from state/freeway/shortlist.json (OpenCode first, Groq second, then by score) before its normal route. A free failure, timeout, reply without SB-STATUS COMPLETE or turn limit falls through automatically. A shortlist older than stale_hours or missing means no free attempt, with the reason logged. Off by default: run tools/freeway_nightly.py once, then set enabled true. enabled:false restores the previous behaviour exactly.",
+    "_doc": "Freeway routing: a --public-text job with no --backend/--model, not agent/studio/script/fan-out, no --secrets, no Notion work and no private workdir/write-root tries the free picks for its kind from state/freeway/shortlist.json (OpenCode first, Groq second, then by score) before its normal route. A free failure, timeout, reply without SB-STATUS COMPLETE or turn limit falls through automatically. A shortlist older than stale_hours or missing means no free attempt, with the reason logged. Off by default: run tools/freeway_nightly.py once, then set enabled true. enabled:false removes automatic Freeway picks.",
     "enabled": false,
     "shortlist": "state/freeway/shortlist.json",
     "stale_hours": 36,

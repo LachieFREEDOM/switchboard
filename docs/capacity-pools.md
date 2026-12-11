@@ -7,12 +7,14 @@ In `sb/pools.py` the default grouping is:
 
 | pool | backends |
 |---|---|
-| `x` | `grok` (Grok Build), `cursor_cli`, `cursor_cloud` — one shared plan |
+| `x` | `grok` (Grok Build), `cursor_cli`, `cursor_cloud` — local accounting group |
 | `chatgpt` | `codex`, `studio_codex` |
 | `claude` | `claude`, `studio_claude` |
 | `relay` | `agent:relay` (accounted separately until its provider pool is known) |
 
-Edit `POOLS` if your plans are laid out differently.
+The `x` grouping models Lachie's deployment. `grok` uses the Grok Build executable, `cursor_cli` uses
+`cursor-agent`, and `cursor_cloud` hands jobs to a coordinating agent for dispatch. The grouping describes
+the router's accounting. Edit `POOLS` to match the subscriptions and limits in your setup.
 
 ## Routing principle
 

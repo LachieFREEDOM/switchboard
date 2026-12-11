@@ -154,6 +154,11 @@ def by_kind(current, changes=None, probes=(), allow=(), context=None, rows=(), w
 
 
 PROBE_IDS = {"general": "add-17-25-v1", "coding": "py-len-v1", "research": "passage-count-v1", "file": "json-echo-v1"}
+ROUTING_RULES = (
+    "Automatic Freeway routing applies to eligible unpinned public-text jobs when enabled. "
+    "The allow-list gates routing, and a passing per-kind probe is required by default. "
+    "Provider retention tiers describe policy only."
+)
 
 
 def shortlist(scored, top=5, generated_at=None, kinds=None, ranked_at=None):
@@ -162,15 +167,13 @@ def shortlist(scored, top=5, generated_at=None, kinds=None, ranked_at=None):
         es = [e for e in scored if e["tier"] == t]
         tiers[t] = {"top": es[:top], "pick_order": pick_order(es)}
     return {"generated_at": generated_at, "ranked_at": ranked_at, "weights": WEIGHTS, "window_nights": WINDOW,
-            "rules": "Public text only; only for jobs already pinned to free; never paid-key or hand-pinned jobs; "
-                     "ZDR/no-training never clears private data; allow-list gates routing.",
+            "rules": ROUTING_RULES,
             "tiers": tiers, "top_overall": scored[:10], "by_kind": kinds or {}}
 
 
 def to_markdown(sl):
     lines = ["# Freeway shortlist", "", f"Generated {sl['generated_at']}. Ranked by score; top per data-policy tier.",
-             "", "Public text only, for jobs already pinned to free. A ZDR or no-training tier never clears private "
-             "data. Only allow-listed models are routable.", ""]
+             "", sl.get("rules", ROUTING_RULES), ""]
     for t in policy.TIERS:
         lines += [f"## {t}", ""]
         top = sl["tiers"][t]["top"]

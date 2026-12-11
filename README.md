@@ -250,7 +250,10 @@ variables: `SB_ROOT` (default: the checkout), `SB_WORKSPACE` (default `/workspac
 Enable `freeway.enabled` to let eligible, unpinned `--public-text` jobs try ranked free picks before the base
 route. The router checks the shortlist age (36 hours by default), the allow-list and, by default, a passing
 per-kind probe. Backend availability, slots and cooldowns also affect which attempts run. A free attempt that
-fails or lacks a final `COMPLETE` footer falls through to the remaining eligible picks or the normal route.
+fails or lacks a final `COMPLETE` footer normally falls through to the remaining eligible picks or the normal route.
+With `salvage_stalls` enabled (the default in `policy.example.json`), the worker can salvage valid declared output
+already staged by a timed-out or turn-limited attempt and return `blocked` (`PARTIAL`) without falling back to a
+subscription backend.
 
 The submitter must use public prompts and a workdir whose accessible files are suitable for the backend.
 The flag expresses that declaration. The router checks named secrets and known private paths, and automatic

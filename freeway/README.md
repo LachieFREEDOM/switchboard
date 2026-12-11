@@ -59,9 +59,11 @@ shows the shortlist, its age and the per-kind picks.
 
 In the worker, a free attempt gets the shorter of the job deadline and `freeway.attempt_timeout_minutes` (10). It
 requires a final footer that parses as `COMPLETE` under the [Switchboard status contract](../README.md#the-status-contract).
-A failure, timeout, turn limit or invalid completion footer falls through to the next eligible pick, up to
-`freeway.max_free_attempts` (2), and then to the normal route. When a successful adapter call lacks a valid
-`COMPLETE` footer, the worker discards the model text before classifying the failure. The job record
+A failure, timeout, turn limit or invalid completion footer normally falls through to the next eligible pick, up to
+`freeway.max_free_attempts` (2), and then to the normal route. With `salvage_stalls` enabled (the default in
+`policy.example.json`), the worker can salvage valid declared output already staged by a timed-out or turn-limited
+attempt and return `blocked` (`PARTIAL`) without falling back to a subscription backend. When a successful adapter
+call lacks a valid `COMPLETE` footer, the worker discards the model text before classifying the failure. The job record
 keeps the model for each free attempt and marks a successful pick with `freeway_used`.
 
 ## Tiers

@@ -5,5 +5,8 @@
   {"name": "multiple status lines", "text": "SB-STATUS: COMPLETE — first attempt\nSB-STATUS: PARTIAL — checks pending\n", "expected": ["PARTIAL", "checks pending"]},
   {"name": "missing status line", "text": "Work finished.\n", "expected": [null, null]},
   {"name": "blocked footer", "text": "SB-STATUS: BLOCKED — missing input\n", "expected": ["BLOCKED", "missing input"]},
-  {"name": "failed footer", "text": "SB-STATUS: FAILED — checks failed\n", "expected": ["FAILED", "checks failed"]}
+  {"name": "failed footer", "text": "SB-STATUS: FAILED — checks failed\n", "expected": ["FAILED", "checks failed"]},
+  {"name": "reasonless status before final footer", "text": "SB-STATUS: FAILED\nSB-STATUS: COMPLETE — second", "expected": ["COMPLETE", "second"]},
+  {"name": "split label", "text": "SB-STATUS:\nCOMPLETE — two lines", "expected": [null, null]},
+  {"name": "split reason", "text": "SB-STATUS: COMPLETE — first line\nsecond line", "expected": [null, null]}
 ]

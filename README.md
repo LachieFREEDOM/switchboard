@@ -172,8 +172,8 @@ format. Pick one of `COMPLETE`, `PARTIAL`, `BLOCKED` or `FAILED`, followed by an
 SB-STATUS: COMPLETE — checks passed
 ```
 
-The canonical parser is [`sb/completion.py`](sb/completion.py). It reads the last matching line and allows
-trailing whitespace. It rejects a status line followed by nonblank text and a plain `STATUS:` prefix. The parser
+The canonical parser is [`sb/completion.py`](sb/completion.py). It matches only the final nonblank line.
+It rejects footers split across lines and a plain `STATUS:` prefix. The parser
 also tolerates legacy case, Markdown decoration, separators and omitted reasons. Producers should emit the format
 above. [The shared fixture](tests/fixtures/status_contract.txt) exercises representative results.
 

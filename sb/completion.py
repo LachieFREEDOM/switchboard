@@ -29,12 +29,11 @@ NOT_OK = ("blocked", "unverified", "failed", "cancelled")  # terminal statuses t
 
 def parse(text):
     """Read the final SB-STATUS footer, retaining legacy case, Markdown and separator tolerance."""
-    found = list(STATUS_RE.finditer(text or ""))
-    if not found:
+    lines = (text or "").rstrip().splitlines()
+    match = STATUS_RE.fullmatch(lines[-1]) if lines else None
+    if match is None:
         return None, None
-    if (text or "")[found[-1].end():].strip():
-        return None, None
-    label, reason = found[-1].groups()
+    label, reason = match.groups()
     return label.upper(), reason.strip().strip("*_`").strip()[:300]
 
 

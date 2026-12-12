@@ -8,6 +8,25 @@ work to the router. The `cursor-agent` CLI and Cursor cloud handoff are separate
 
 Author: **LachieFREEDOM** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
 
+
+![Switchboard + Contracts + Pulse — run multiple AI agents on one subscription without burning your quota](docs/images/umbrella-hero.jpg)
+
+## Visual Walkthrough — Switchboard & Freeway
+
+![Single queue, routing policy, and concurrency control](docs/images/umbrella-queue.jpg)
+
+### Freeway (Free-Tier Routing for Public Tasks)
+
+| Stop burning paid quota on public work | How Freeway routes tasks |
+|---|---|
+| ![Freeway overview](docs/images/freeway-hero.jpg) | ![Freeway routing pipeline](docs/images/freeway-route.jpg) |
+
+| Privacy guardrails | Tooling & CLI integration |
+|---|---|
+| ![Freeway privacy guard](docs/images/freeway-guard.jpg) | ![Freeway tools overview](docs/images/freeway-tools.jpg) |
+
+*Part of the CyberFreedom agent-ops stack alongside [contracts](https://github.com/LachieFREEDOM/contracts), [pulse](https://github.com/LachieFREEDOM/pulse), and [capacity-governor](https://github.com/LachieFREEDOM/capacity-governor).*
+
 ## Quickstart
 
 On Linux with Bash, Git and Python 3.11 or later (tested on Debian 13 x86-64 with Python 3.13.5):

@@ -81,7 +81,7 @@ python3 -m pytest
 bash tools/smoke.sh
 ```
 
-The full pytest suite and no-account smoke were verified locally on Python 3.13.5. CI config added; badge after first push.
+The full pytest suite and no-account smoke were verified locally on Python 3.13.5. CI runs on every push: [![CI](https://github.com/LachieFREEDOM/switchboard/actions/workflows/ci.yml/badge.svg)](https://github.com/LachieFREEDOM/switchboard/actions/workflows/ci.yml)
 
 ## Why
 

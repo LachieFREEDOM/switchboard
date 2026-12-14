@@ -25,7 +25,7 @@ Author: **LachieFREEDOM** · [cyberfreedom.org](https://cyberfreedom.org) · Lic
 |---|---|
 | ![Freeway privacy guard](docs/images/freeway-guard.jpg) | ![Freeway tools overview](docs/images/freeway-tools.jpg) |
 
-*Part of the CyberFreedom agent-ops stack alongside [contracts](https://github.com/LachieFREEDOM/contracts), [pulse](https://github.com/LachieFREEDOM/pulse), and [capacity-governor](https://github.com/LachieFREEDOM/capacity-governor).*
+*Part of the CyberFreedom agent-ops stack alongside [contracts](https://github.com/LachieFREEDOM/contracts), [pulse](https://github.com/LachieFREEDOM/pulse), [capacity-governor](https://github.com/LachieFREEDOM/capacity-governor), and [sprint](https://github.com/LachieFREEDOM/sprint).*
 
 ## Quickstart
 
